@@ -61,5 +61,21 @@ services:
     volumes:
       - ./server/experiments:/app/experiments
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:3.80
+    # server = master+volume+filer in one; -s3 adds the S3 gateway on :8333
+    command: ["server", "-dir=/data", "-s3"]
+    ports:
+      - "8333:8333"
+    volumes:
+      - seaweedfs_data:/data
+    healthcheck:
+      # weed binds the gateway to the container IP, not localhost
+      test: ["CMD-SHELL", "wget -q --spider http://$(hostname -i):8333/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   postgres_data:
+  seaweedfs_data:
