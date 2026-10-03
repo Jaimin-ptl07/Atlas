@@ -7,7 +7,9 @@ import pytest
 async def queue():
     from app.queueing.redis_queue import JobQueue
 
-    q = JobQueue("redis://localhost:6379/0")
+    # Isolated queue name: a running dev worker BLPOPs atlas:jobs on this
+    # same Redis and would steal the test's messages mid-flight.
+    q = JobQueue("redis://localhost:6379/0", name="atlas:jobs:test")
     try:
         await q._redis.ping()
     except Exception as exc:  # noqa: BLE001
