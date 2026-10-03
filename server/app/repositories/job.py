@@ -1,7 +1,10 @@
-from sqlalchemy import select
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.job import Job
+from app.models.job import Job, JobStatus
 
 
 class JobRepository:
@@ -28,3 +31,54 @@ class JobRepository:
         )
         return result.scalars().first()
 
+    async def claim(self, job_id: object, lease_seconds: int) -> Job | None:
+        """Atomically transition queued→running; None if someone else won."""
+        statement = (
+            update(Job)
+            .where(
+                Job.id == job_id,
+                Job.status == JobStatus.QUEUED,
+                Job.available_at <= func.now(),
+            )
+            .values(
+                status=JobStatus.RUNNING,
+                lease_expires_at=func.now() + timedelta(seconds=lease_seconds),
+                attempts=Job.attempts + 1,
+            )
+            .returning(Job)
+        )
+        result = await self._session.execute(statement)
+        return result.scalars().first()
+
+    async def retry(self, job_id: object, delay_seconds: int) -> None:
+        """Requeue with a delay — delivery before available_at is impossible."""
+        statement = (
+            update(Job)
+            .where(Job.id == job_id)
+            .values(
+                status=JobStatus.QUEUED,
+                lease_expires_at=None,
+                available_at=func.now() + timedelta(seconds=delay_seconds),
+            )
+        )
+        await self._session.execute(statement)
+
+    async def reclaim_expired_leases(self) -> int:
+        """Running jobs whose lease lapsed (worker died) go back to queued."""
+        statement = (
+            update(Job)
+            .where(Job.status == JobStatus.RUNNING, Job.lease_expires_at < func.now())
+            .values(status=JobStatus.QUEUED, lease_expires_at=None, available_at=func.now())
+        )
+        result = await self._session.execute(statement)
+        return result.rowcount or 0
+
+    async def due_job_ids(self, limit: int = 100) -> list[uuid.UUID]:
+        statement = (
+            select(Job.id)
+            .where(Job.status == JobStatus.QUEUED, Job.available_at <= func.now())
+            .order_by(Job.available_at)
+            .limit(limit)
+        )
+        result = await self._session.execute(statement)
+        return list(result.scalars().all())

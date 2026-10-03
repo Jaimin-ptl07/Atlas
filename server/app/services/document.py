@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.document import Document
+from app.models.document import Document, DocumentStatus
 from app.repositories.document import DocumentRepository
 from app.schemas.document import DocumentCreate, DocumentUpdate
 
@@ -23,6 +23,30 @@ class DocumentService:
         await self._repository.add(document)
         await self._session.commit()  # transaction boundary
         await self._session.refresh(document)  # reload server-generated columns
+        return document
+
+    async def _create_processing_document(
+        self,
+        *,
+        title: str,
+        source: str,
+        file_name: str,
+        mime_type: str | None,
+        size_bytes: int | None,
+        storage_path: str,
+    ) -> Document:
+        """Row for an uploaded PDF — NO commit; callers compose a larger txn."""
+        document = Document(
+            title=title,
+            source=source,
+            content="",  # OCR fills this
+            status=DocumentStatus.PROCESSING,
+            file_name=file_name,
+            mime_type=mime_type,
+            size_bytes=size_bytes,
+            storage_path=storage_path,
+        )
+        await self._repository.add(document)
         return document
 
     async def get_document(self, document_id: int) -> Document | None:

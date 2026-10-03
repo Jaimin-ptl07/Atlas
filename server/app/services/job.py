@@ -1,7 +1,11 @@
+import uuid
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.job import Job
+from app.core.config import get_settings
+from app.models.document import Document, DocumentStatus
+from app.models.job import Job, JobStatus
 from app.repositories.job import JobRepository
 
 UNIQUE_VIOLATION = "23505"
@@ -63,3 +67,61 @@ class JobService:
 
     async def get_job(self, job_id: object) -> Job | None:
         return await self._repository.get_by_id(job_id)
+
+    async def claim(self, job_id: object) -> Job | None:
+        job = await self._repository.claim(job_id, get_settings().job_lease_seconds)
+        if job is not None:
+            await self._session.commit()
+        return job
+
+    async def record_success(
+        self,
+        job: Job,
+        *,
+        result: dict,
+        document_status: DocumentStatus | None = None,
+        document_content: str | None = None,
+    ) -> Job:
+        """Job completed AND document outcome — one transaction (the invariant)."""
+        job.status = JobStatus.COMPLETED
+        job.result = result
+        job.error = None
+        await self._apply_document(job, status=document_status, content=document_content)
+        await self._session.commit()
+        await self._session.refresh(job)
+        return job
+
+    async def record_failure(self, job: Job, *, error: str, retryable: bool) -> Job:
+        """Retryable + attempts left → queued after delay; else terminal failed."""
+        terminal = (not retryable) or job.attempts >= job.max_attempts
+        if not terminal:
+            await self._repository.retry(job.id, get_settings().job_retry_delay_seconds)
+            await self._session.commit()
+            await self._session.refresh(job)
+            return job
+        job.status = JobStatus.FAILED
+        job.error = error[:2000]
+        await self._apply_document(job, status=DocumentStatus.FAILED)
+        await self._session.commit()
+        await self._session.refresh(job)
+        return job
+
+    async def reclaim_expired(self) -> int:
+        count = await self._repository.reclaim_expired_leases()
+        await self._session.commit()
+        return count
+
+    async def due_job_ids(self, limit: int = 100) -> list[uuid.UUID]:
+        return await self._repository.due_job_ids(limit)
+
+    async def _apply_document(
+        self, job: Job, *, status: DocumentStatus | None, content: str | None = None
+    ) -> None:
+        document_id = (job.payload or {}).get("document_id")
+        if status is None or document_id is None:
+            return
+        document = await self._session.get(Document, document_id)
+        if document is not None:
+            document.status = status
+            if content is not None:
+                document.content = content
