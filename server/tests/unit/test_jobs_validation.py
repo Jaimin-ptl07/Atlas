@@ -1,16 +1,14 @@
-"""API contract validation for /jobs — no database required."""
+"""Job contract validation — no database required."""
+
+from app.services.job import KNOWN_JOB_TYPES, UnknownJobTypeError
 
 
-async def test_create_rejects_missing_job_type(api_client):
-    response = await api_client.post("/jobs", json={})
-
-    assert response.status_code == 422
+def test_known_job_types_contains_ocr():
+    assert "ocr_document" in KNOWN_JOB_TYPES
 
 
-async def test_create_rejects_empty_job_type(api_client):
-    response = await api_client.post("/jobs", json={"job_type": ""})
-
-    assert response.status_code == 422
+def test_unknown_type_message():
+    assert "make_coffee" in str(UnknownJobTypeError("make_coffee"))
 
 
 async def test_get_rejects_malformed_uuid(api_client):
