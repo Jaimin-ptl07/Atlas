@@ -85,6 +85,18 @@ class DocumentService:
         if len(file_bytes) > settings.upload_max_bytes:
             raise FileTooLargeError(len(file_bytes))
 
+        # Replay pre-check BEFORE the object PUT: a retried upload must not
+        # write a fresh orphan object for a key that already exists. The
+        # concurrent-first-upload race still falls through to the unique
+        # index below — that path's orphan is the accepted crash-window cost.
+        if idempotency_key is not None:
+            existing = await JobService(self._session).get_by_idempotency_key(idempotency_key)
+            if existing is not None:
+                replayed = await self._repository.get_by_id(
+                    (existing.payload or {}).get("document_id")
+                )
+                return replayed, existing, False
+
         key = f"{uuid.uuid4()}.pdf"
         await storage.put(key, file_bytes, content_type or "application/pdf")
 

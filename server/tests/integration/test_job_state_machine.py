@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.models.document import DocumentStatus
-from app.models.job import JobStatus
+from app.models.document import Document, DocumentStatus
+from app.models.job import Job, JobStatus
 from app.services.document import DocumentService
 from app.services.job import JobService
 
@@ -117,3 +117,85 @@ async def test_due_job_ids_lists_only_due_queued(db_session, doc_and_job):
     _doc, job = doc_and_job
     service = JobService(db_session)
     assert job.id in await service.due_job_ids()
+
+
+async def test_zombie_success_cannot_overwrite_completed(db_session, pg_engine, doc_and_job):
+    """Two workers on one job (expired lease): the loser's late success is a no-op."""
+    doc, job = doc_and_job
+    service = JobService(db_session)
+    await service.claim(job.id)  # this session's worker instance goes zombie-slow
+
+    # A SECOND worker (fresh session) completes the job and flips the document.
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    factory = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
+    async with factory() as other:
+        await other.execute(
+            update(Job)
+            .where(Job.id == job.id)
+            .values(status=JobStatus.COMPLETED, result={"pages": 9})
+        )
+        await other.execute(
+            update(Document)
+            .where(Document.id == doc.id)
+            .values(status=DocumentStatus.READY, content="winner text")
+        )
+        await other.commit()
+
+    # The zombie finishes last and tries to record ITS success.
+    await service.record_success(
+        job, result={"pages": 1}, document_status=DocumentStatus.READY, document_content="zombie"
+    )
+    await db_session.refresh(job)
+    await db_session.refresh(doc)
+    assert job.status is JobStatus.COMPLETED
+    assert job.result == {"pages": 9}  # winner's result stands
+    assert doc.content == "winner text"  # zombie never touched the document
+
+
+async def test_zombie_retry_cannot_resurrect_completed(db_session, pg_engine, doc_and_job):
+    doc, job = doc_and_job
+    service = JobService(db_session)
+    await service.claim(job.id)
+
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    factory = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
+    async with factory() as other:
+        await other.execute(
+            update(Job).where(Job.id == job.id).values(status=JobStatus.COMPLETED)
+        )
+        await other.commit()
+
+    updated = await service.record_failure(job, error="zombie's error", retryable=True)
+    await db_session.refresh(updated)
+    assert updated.status is JobStatus.COMPLETED  # not requeued by the loser
+
+
+async def test_reclaim_terminally_fails_exhausted_jobs(db_session, doc_and_job):
+    """A job that keeps killing the worker must still reach a terminal state."""
+    doc, job = doc_and_job
+    service = JobService(db_session)
+    await service.claim(job.id)  # attempts -> 1
+    from sqlalchemy import update
+
+    from app.models.job import Job
+
+    # Worker died twice more at the Azure call: attempts exhausted, lease lapsed.
+    await db_session.execute(
+        update(Job)
+        .where(Job.id == job.id)
+        .values(
+            attempts=3,
+            lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        )
+    )
+    await db_session.commit()
+
+    assert await service.reclaim_expired() == 0  # NOT requeued
+    await db_session.refresh(job)
+    await db_session.refresh(doc)
+    assert job.status is JobStatus.FAILED
+    assert doc.status is DocumentStatus.FAILED

@@ -47,7 +47,10 @@ def test_pipeline_settings_defaults(fresh_settings):
     assert s.s3_endpoint == "http://localhost:8333"
     assert s.s3_bucket == "atlas"
     assert s.upload_max_bytes == 20 * 1024 * 1024
-    assert s.job_lease_seconds == 300
+    # The lease MUST exceed the OCR handler's 600s Azure poller ceiling —
+    # a shorter lease lets the sweeper hand the job to a second worker
+    # while the first is still legitimately running.
+    assert s.job_lease_seconds > 600
     assert s.job_retry_delay_seconds == 30
     assert s.job_max_attempts == 3
 

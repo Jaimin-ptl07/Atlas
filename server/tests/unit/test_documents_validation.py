@@ -21,3 +21,34 @@ async def test_list_rejects_invalid_pagination(api_client):
     response = await api_client.get("/documents", params={"limit": 0})
 
     assert response.status_code == 422
+
+
+async def test_read_capped_rejects_oversize_before_reading():
+    """The size cap must fire without absorbing the body."""
+    import io
+
+    from starlette.datastructures import UploadFile
+
+    import pytest
+
+    from app.api.routes.documents import read_capped
+    from app.services.document import FileTooLargeError
+
+    big = UploadFile(file=io.BytesIO(b"x" * 64), size=64, filename="big.pdf")
+    with pytest.raises(FileTooLargeError):
+        await read_capped(big, 16)
+
+
+async def test_read_capped_aborts_mid_stream_when_size_unknown():
+    import io
+
+    from starlette.datastructures import UploadFile
+
+    import pytest
+
+    from app.api.routes.documents import read_capped
+    from app.services.document import FileTooLargeError
+
+    unknown_size = UploadFile(file=io.BytesIO(b"x" * 64), size=None, filename="big.pdf")
+    with pytest.raises(FileTooLargeError):
+        await read_capped(unknown_size, 16)

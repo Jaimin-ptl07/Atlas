@@ -81,6 +81,7 @@ services:
       dockerfile: Dockerfile
       target: development
     command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
     env_file:
       - ./server/.env
     environment:
@@ -96,6 +97,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      seaweedfs:
         condition: service_healthy
 
   seaweedfs:

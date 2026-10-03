@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.queueing.redis_queue import JobQueue, get_job_queue
 from app.schemas.document import DocumentResponse, DocumentUpdate
@@ -28,6 +29,26 @@ def get_document_service(session: SessionDep) -> DocumentService:
 
 ServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 
+_READ_CHUNK = 1024 * 1024
+
+
+async def read_capped(file: UploadFile, max_bytes: int) -> bytes:
+    """Read an upload without ever holding more than the cap in memory.
+
+    The declared size (when the client sends one) is checked BEFORE any
+    read; unknown sizes abort mid-stream the moment the cap is crossed.
+    """
+    if file.size is not None and file.size > max_bytes:
+        raise FileTooLargeError(file.size)
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(_READ_CHUNK):
+        total += len(chunk)
+        if total > max_bytes:
+            raise FileTooLargeError(total)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
@@ -44,8 +65,8 @@ async def upload_document(
     202 on first upload; 200 with the ORIGINAL pair when an
     Idempotency-Key replays (key owns identity).
     """
-    file_bytes = await file.read()
     try:
+        file_bytes = await read_capped(file, get_settings().upload_max_bytes)
         document, job, created = await service.ingest_upload(
             file_bytes=file_bytes,
             file_name=file.filename or "upload.pdf",

@@ -50,28 +50,73 @@ class JobRepository:
         result = await self._session.execute(statement)
         return result.scalars().first()
 
-    async def retry(self, job_id: object, delay_seconds: int) -> None:
-        """Requeue with a delay — delivery before available_at is impossible."""
+    async def finish(self, job_id: object, *, values: dict) -> Job | None:
+        """Transition write only a live claim holder may perform.
+
+        Conditional on status='running': a zombie worker whose lease
+        expired (and the job moved on) matches zero rows and changes
+        nothing — its outcome is silently discarded.
+        """
         statement = (
             update(Job)
-            .where(Job.id == job_id)
+            .where(Job.id == job_id, Job.status == JobStatus.RUNNING)
+            .values(**values)
+            .returning(Job)
+        )
+        result = await self._session.execute(statement)
+        return result.scalars().first()
+
+    async def retry(self, job_id: object, delay_seconds: int) -> Job | None:
+        """Requeue with a delay; None if the claim was lost (not running)."""
+        statement = (
+            update(Job)
+            .where(Job.id == job_id, Job.status == JobStatus.RUNNING)
             .values(
                 status=JobStatus.QUEUED,
                 lease_expires_at=None,
                 available_at=func.now() + timedelta(seconds=delay_seconds),
             )
+            .returning(Job)
         )
-        await self._session.execute(statement)
+        result = await self._session.execute(statement)
+        return result.scalars().first()
 
     async def reclaim_expired_leases(self) -> int:
-        """Running jobs whose lease lapsed (worker died) go back to queued."""
+        """Lapsed-lease running jobs with attempts left go back to queued."""
         statement = (
             update(Job)
-            .where(Job.status == JobStatus.RUNNING, Job.lease_expires_at < func.now())
+            .where(
+                Job.status == JobStatus.RUNNING,
+                Job.lease_expires_at < func.now(),
+                Job.attempts < Job.max_attempts,
+            )
             .values(status=JobStatus.QUEUED, lease_expires_at=None, available_at=func.now())
         )
         result = await self._session.execute(statement)
         return result.rowcount or 0
+
+    async def fail_expired_exhausted(self) -> list[Job]:
+        """Lapsed-lease running jobs with no attempts left: terminal failed.
+
+        A job that keeps killing the worker mid-run must still terminate —
+        record_failure is never reached in that scenario.
+        """
+        statement = (
+            update(Job)
+            .where(
+                Job.status == JobStatus.RUNNING,
+                Job.lease_expires_at < func.now(),
+                Job.attempts >= Job.max_attempts,
+            )
+            .values(
+                status=JobStatus.FAILED,
+                lease_expires_at=None,
+                error="attempts exhausted (worker died mid-run)",
+            )
+            .returning(Job)
+        )
+        result = await self._session.execute(statement)
+        return list(result.scalars().all())
 
     async def due_job_ids(self, limit: int = 100) -> list[uuid.UUID]:
         statement = (

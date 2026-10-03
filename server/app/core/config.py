@@ -22,7 +22,10 @@ class Settings(BaseSettings):
     s3_secret_key: str = "atlassecret"
     s3_bucket: str = "atlas"
     upload_max_bytes: int = 20 * 1024 * 1024
-    job_lease_seconds: int = 300
+    # MUST exceed the OCR handler's 600s Azure poller ceiling: a shorter
+    # lease lets the sweeper hand the job to a second worker while the
+    # first is still legitimately running (zombie-writer guard).
+    job_lease_seconds: int = 660
     job_retry_delay_seconds: int = 30
     job_max_attempts: int = 3
     # Deliberate exception to the ATLAS_ prefix: the Azure env names are

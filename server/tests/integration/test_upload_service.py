@@ -34,12 +34,15 @@ async def test_ingest_creates_processing_doc_and_queued_job(db_session):
 
 
 async def test_idempotent_replay_returns_original_pair(db_session):
-    doc1, job1, created1, _, _ = await _ingest(db_session, key="k-1")
-    doc2, job2, created2, _, _ = await _ingest(db_session, key="k-1", data=b"%PDF-1.4 other file")
+    doc1, job1, created1, storage1, _ = await _ingest(db_session, key="k-1")
+    doc2, job2, created2, storage2, _ = await _ingest(db_session, key="k-1", data=b"%PDF-1.4 other file")
     assert created1 is True
     assert created2 is False
     assert doc2.id == doc1.id
     assert job2.id == job1.id
+    # The replay must not have written a second (orphan) object.
+    assert len(storage1.objects) == 1
+    assert len(storage2.objects) == 0
 
 
 async def test_replay_with_different_file_creates_no_second_rows(db_session):
