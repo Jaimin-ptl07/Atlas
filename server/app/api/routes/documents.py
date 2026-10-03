@@ -1,15 +1,25 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.schemas.document import DocumentCreate, DocumentResponse, DocumentUpdate
-from app.services.document import DocumentService
+from app.queueing.redis_queue import JobQueue, get_job_queue
+from app.schemas.document import DocumentResponse, DocumentUpdate
+from app.services.document import (
+    DocumentService,
+    FileTooLargeError,
+    InvalidFileTypeError,
+)
+from app.storage.s3 import ObjectStorage, get_object_storage
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
+IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
+StorageDep = Annotated[ObjectStorage, Depends(get_object_storage)]
+QueueDep = Annotated[JobQueue, Depends(get_job_queue)]
 
 
 def get_document_service(session: SessionDep) -> DocumentService:
@@ -19,11 +29,43 @@ def get_document_service(session: SessionDep) -> DocumentService:
 ServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 
 
-@router.post("", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
-async def create_document(payload: DocumentCreate, service: ServiceDep) -> DocumentResponse:
-    """Async handler: awaits land on the event loop — no threadpool, no GIL fight."""
-    document = await service.create_document(payload)
-    return DocumentResponse.model_validate(document)
+@router.post("", status_code=status.HTTP_202_ACCEPTED)
+async def upload_document(
+    service: ServiceDep,
+    storage: StorageDep,
+    queue: QueueDep,
+    file: Annotated[UploadFile, File()],
+    title: Annotated[str | None, Form(max_length=512)] = None,
+    source: Annotated[str | None, Form(max_length=255)] = None,
+    idempotency_key: IdempotencyKey = None,
+) -> JSONResponse:
+    """Ingest a PDF: object + Document(processing) + Job(queued), one txn.
+
+    202 on first upload; 200 with the ORIGINAL pair when an
+    Idempotency-Key replays (key owns identity).
+    """
+    file_bytes = await file.read()
+    try:
+        document, job, created = await service.ingest_upload(
+            file_bytes=file_bytes,
+            file_name=file.filename or "upload.pdf",
+            content_type=file.content_type,
+            title=title,
+            source=source,
+            idempotency_key=idempotency_key,
+            storage=storage,
+            queue=queue,
+        )
+    except InvalidFileTypeError:
+        raise HTTPException(status_code=415, detail="Only PDF uploads are accepted") from None
+    except FileTooLargeError:
+        raise HTTPException(status_code=413, detail="File exceeds the size limit") from None
+    body = {
+        "document": DocumentResponse.model_validate(document).model_dump(mode="json"),
+        "job_id": str(job.id),
+    }
+    code = status.HTTP_202_ACCEPTED if created else status.HTTP_200_OK
+    return JSONResponse(status_code=code, content=body)
 
 
 @router.get("", response_model=list[DocumentResponse])

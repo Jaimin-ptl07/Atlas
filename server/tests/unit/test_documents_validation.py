@@ -1,23 +1,17 @@
 """API contract validation for /documents — no database required."""
 
 
-async def test_create_rejects_empty_title(api_client):
-    response = await api_client.post(
-        "/documents", json={"title": "", "source": "api", "content": "x"}
-    )
+async def test_upload_requires_file(api_client):
+    response = await api_client.post("/documents")
 
     assert response.status_code == 422
 
 
-async def test_create_rejects_missing_fields(api_client):
-    response = await api_client.post("/documents", json={"title": "only-title"})
-
-    assert response.status_code == 422
-
-
-async def test_create_rejects_overlong_title(api_client):
+async def test_upload_rejects_overlong_title(api_client):
     response = await api_client.post(
-        "/documents", json={"title": "x" * 513, "source": "api", "content": "x"}
+        "/documents",
+        files={"file": ("a.pdf", b"%PDF-1.4 x", "application/pdf")},
+        data={"title": "x" * 513},
     )
 
     assert response.status_code == 422

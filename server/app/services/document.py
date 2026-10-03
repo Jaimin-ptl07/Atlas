@@ -8,7 +8,7 @@ from app.models.document import Document, DocumentStatus
 from app.models.job import Job
 from app.queueing.redis_queue import JobQueue
 from app.repositories.document import DocumentRepository
-from app.schemas.document import DocumentCreate, DocumentUpdate
+from app.schemas.document import DocumentUpdate
 from app.services.job import JobService
 from app.storage.s3 import ObjectStorage
 
@@ -33,13 +33,6 @@ class DocumentService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
         self._repository = DocumentRepository(session)
-
-    async def create_document(self, data: DocumentCreate) -> Document:
-        document = Document(title=data.title, source=data.source, content=data.content)
-        await self._repository.add(document)
-        await self._session.commit()  # transaction boundary
-        await self._session.refresh(document)  # reload server-generated columns
-        return document
 
     async def _create_processing_document(
         self,

@@ -83,14 +83,32 @@ async def db_session(pg_engine: AsyncEngine) -> AsyncSession:
 
 
 @pytest.fixture
-async def client(db_session: AsyncSession):
-    """Async API client whose requests use THIS test's session, on real PostgreSQL."""
+def fake_storage():
+    from tests.doubles import InMemoryStorage
+
+    return InMemoryStorage()
+
+
+@pytest.fixture
+def fake_queue():
+    from tests.doubles import FakeQueue
+
+    return FakeQueue()
+
+
+@pytest.fixture
+async def client(db_session: AsyncSession, fake_storage, fake_queue):
+    """Async API client: this test's session + in-memory storage/queue."""
     from app.main import app
+    from app.queueing.redis_queue import get_job_queue
+    from app.storage.s3 import get_object_storage
 
     async def _override_get_db():
         yield db_session
 
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_object_storage] = lambda: fake_storage
+    app.dependency_overrides[get_job_queue] = lambda: fake_queue
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
         yield test_client

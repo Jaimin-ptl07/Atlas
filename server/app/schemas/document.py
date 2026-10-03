@@ -2,13 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
-class DocumentCreate(BaseModel):
-    """Payload for POST /documents."""
-
-    title: str = Field(min_length=1, max_length=512)
-    source: str = Field(min_length=1, max_length=255)
-    content: str
+from app.models.document import DocumentStatus
 
 
 class DocumentUpdate(BaseModel):
@@ -28,5 +22,10 @@ class DocumentResponse(BaseModel):
     title: str
     source: str
     content: str
+    status: DocumentStatus
+    file_name: str | None
+    mime_type: str | None
+    size_bytes: int | None
+    storage_path: str | None
     created_at: datetime
     updated_at: datetime
