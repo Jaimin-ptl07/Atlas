@@ -12,7 +12,9 @@ from redis.asyncio import Redis
 class JobQueue:
     def __init__(self, url: str, name: str = "atlas:jobs") -> None:
         self._name = name
-        self._redis = Redis.from_url(url, decode_responses=True)
+        # socket_timeout=None: redis-py 8.x arms an effective 5s default,
+        # which races (and kills) BLPOP with timeout>=5 — the worker's pop.
+        self._redis = Redis.from_url(url, decode_responses=True, socket_timeout=None)
 
     async def push(self, job_id: str) -> None:
         await self._redis.rpush(self._name, job_id)

@@ -26,3 +26,17 @@ async def test_push_pop_fifo(queue):
 
 async def test_pop_empty_returns_none(queue):
     assert await queue.pop(timeout=1) is None
+
+
+async def test_queue_configured_for_blocking_reads(queue):
+    """redis-py 8.x arms an effective socket_timeout of 5s on connections,
+    which kills BLPOP(timeout>=5) — the worker's exact pop pattern.
+
+    Assert on the EFFECTIVE connection attribute, not connection_kwargs:
+    the default 5 never appears in kwargs (seen live: orig_socket_timeout=5).
+    """
+    conn = await queue._redis.connection_pool.get_connection("blpop")
+    try:
+        assert conn.socket_timeout is None
+    finally:
+        await queue._redis.connection_pool.release(conn)
