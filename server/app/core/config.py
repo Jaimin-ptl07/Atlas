@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,25 @@ class Settings(BaseSettings):
     # Total connection ceiling per app process = pool_size + max_overflow.
     pool_size: int = 5
     max_overflow: int = 10
+
+    # M4 — async pipeline. Postgres owns state; Redis is transport only.
+    redis_url: str = "redis://localhost:6379/0"
+    s3_endpoint: str = "http://localhost:8333"
+    s3_access_key: str = "atlas"
+    s3_secret_key: str = "atlassecret"
+    s3_bucket: str = "atlas"
+    upload_max_bytes: int = 20 * 1024 * 1024
+    job_lease_seconds: int = 300
+    job_retry_delay_seconds: int = 30
+    job_max_attempts: int = 3
+    # Deliberate exception to the ATLAS_ prefix: the Azure env names are
+    # kept verbatim (validation_alias bypasses env_prefix).
+    azure_document_intelligence_endpoint: str = Field(
+        default="", validation_alias="AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT"
+    )
+    azure_document_intelligence_key: str = Field(
+        default="", validation_alias="AZURE_DOCUMENT_INTELLIGENCE_KEY"
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",

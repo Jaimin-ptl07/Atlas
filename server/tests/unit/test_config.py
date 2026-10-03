@@ -38,3 +38,25 @@ def test_pool_settings_default_to_sqlalchemy_values(monkeypatch):
 
     assert settings.pool_size == 5
     assert settings.max_overflow == 10
+
+
+def test_pipeline_settings_defaults(fresh_settings):
+    s = Settings(_env_file=None)
+
+    assert s.redis_url == "redis://localhost:6379/0"
+    assert s.s3_endpoint == "http://localhost:8333"
+    assert s.s3_bucket == "atlas"
+    assert s.upload_max_bytes == 20 * 1024 * 1024
+    assert s.job_lease_seconds == 300
+    assert s.job_retry_delay_seconds == 30
+    assert s.job_max_attempts == 3
+
+
+def test_azure_settings_read_unprefixed_env(monkeypatch, fresh_settings):
+    monkeypatch.setenv("AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT", "https://example.cognitiveservices.azure.com/")
+    monkeypatch.setenv("AZURE_DOCUMENT_INTELLIGENCE_KEY", "k")
+
+    s = Settings(_env_file=None)
+
+    assert s.azure_document_intelligence_endpoint == "https://example.cognitiveservices.azure.com/"
+    assert s.azure_document_intelligence_key == "k"
