@@ -28,3 +28,4 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+markers = ["live_azure: hits real Azure Document Intelligence (deselect with -m 'not live_azure')"]
