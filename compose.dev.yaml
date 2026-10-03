@@ -61,6 +61,16 @@ services:
     volumes:
       - ./server/experiments:/app/experiments
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   seaweedfs:
     image: chrislusf/seaweedfs:3.80
     # server = master+volume+filer in one; -s3 adds the S3 gateway on :8333
