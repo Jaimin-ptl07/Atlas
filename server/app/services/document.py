@@ -1,10 +1,26 @@
+import uuid
 from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models.document import Document, DocumentStatus
+from app.models.job import Job
+from app.queueing.redis_queue import JobQueue
 from app.repositories.document import DocumentRepository
 from app.schemas.document import DocumentCreate, DocumentUpdate
+from app.services.job import JobService
+from app.storage.s3 import ObjectStorage
+
+PDF_MAGIC = b"%PDF-"
+
+
+class InvalidFileTypeError(Exception):
+    """Bytes are not a PDF — rejected before any write."""
+
+
+class FileTooLargeError(Exception):
+    """Upload exceeds ATLAS_UPLOAD_MAX_BYTES — rejected before any write."""
 
 
 class DocumentService:
@@ -48,6 +64,59 @@ class DocumentService:
         )
         await self._repository.add(document)
         return document
+
+    async def get_document(self, document_id: int) -> Document | None:
+        return await self._repository.get_by_id(document_id)
+
+    async def ingest_upload(
+        self,
+        *,
+        file_bytes: bytes,
+        file_name: str,
+        content_type: str | None,
+        title: str | None,
+        source: str | None,
+        idempotency_key: str | None,
+        storage: ObjectStorage,
+        queue: JobQueue,
+    ) -> tuple[Document, Job, bool]:
+        """Upload → object + Document(processing) + Job(queued), one txn.
+
+        The Redis push happens AFTER commit and is best-effort: the
+        sweeper re-pushes due jobs, so a Redis outage costs latency,
+        not durability (ADR-0001).
+        """
+        settings = get_settings()
+        if not file_bytes.startswith(PDF_MAGIC):
+            raise InvalidFileTypeError(file_name)
+        if len(file_bytes) > settings.upload_max_bytes:
+            raise FileTooLargeError(len(file_bytes))
+
+        key = f"{uuid.uuid4()}.pdf"
+        await storage.put(key, file_bytes, content_type or "application/pdf")
+
+        document = await self._create_processing_document(
+            title=(title or file_name.rsplit(".", 1)[0] or file_name)[:512],
+            source=(source or "upload")[:255],
+            file_name=file_name[:255],
+            mime_type=content_type,
+            size_bytes=len(file_bytes),
+            storage_path=key,
+        )
+        job, created = await JobService(self._session).create_internal(
+            "ocr_document",
+            payload={"document_id": document.id, "storage_path": key},
+            idempotency_key=idempotency_key,
+        )
+        if created:
+            try:
+                await queue.push(str(job.id))
+            except Exception:  # noqa: BLE001 - transport is best-effort
+                pass  # sweeper delivers (Task 9)
+            return document, job, True
+        # Idempotent replay: fetch the ORIGINAL document via job payload.
+        replayed = await self._repository.get_by_id((job.payload or {}).get("document_id"))
+        return replayed, job, False
 
     async def get_document(self, document_id: int) -> Document | None:
         return await self._repository.get_by_id(document_id)
