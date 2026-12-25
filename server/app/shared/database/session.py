@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator
 from functools import lru_cache
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -48,6 +48,22 @@ def get_async_engine() -> AsyncEngine:
 @lru_cache
 def get_async_session_factory() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(bind=get_async_engine(), expire_on_commit=False)
+
+
+async def ping_database() -> None:
+    """Run one trivial query; raises if the database cannot serve it."""
+    async with get_async_engine().connect() as connection:
+        await connection.execute(text("SELECT 1"))
+
+
+async def dispose_async_engine() -> None:
+    """Close the pool, if one was created. Later calls get a fresh engine."""
+    if not get_async_engine.cache_info().currsize:
+        return
+    engine = get_async_engine()
+    get_async_session_factory.cache_clear()
+    get_async_engine.cache_clear()
+    await engine.dispose()
 
 
 async def get_db() -> AsyncGenerator[AsyncSession]:

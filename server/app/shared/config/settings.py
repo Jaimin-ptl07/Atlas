@@ -1,6 +1,7 @@
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +44,13 @@ class Settings(BaseSettings):
         env_prefix="ATLAS_",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def _production_needs_explicit_database(self) -> Self:
+        # The default URL is a local development database with a known password.
+        if self.environment == "production" and "database_url" not in self.model_fields_set:
+            raise ValueError("ATLAS_DATABASE_URL must be set when ATLAS_ENVIRONMENT=production")
+        return self
 
 
 @lru_cache

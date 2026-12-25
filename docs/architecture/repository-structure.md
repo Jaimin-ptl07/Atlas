@@ -5,7 +5,7 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | Path | Contents | State |
 |---|---|---|
 | `server/app/main.py` | Application factory | Working |
-| `server/app/api/health.py` | `/health` and `/ready` (`/ready` does not check the database yet) | Working |
+| `server/app/api/health.py` | `/health` (liveness) and `/ready` (503 unless PostgreSQL answers within 2 seconds) | Working |
 | `server/app/api/v1/` | `/api/v1` router; modules register here | No routes yet |
 | `server/app/modules/` | Seven domain modules | Empty packages |
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
@@ -15,6 +15,7 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
 | `packages/python-sdk/` | `atlas-sdk`, imported as `atlas` | Installable placeholder |
 | `client/` | Next.js console | Unmodified starter app |
+| `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
 | `examples/` | Reference applications | None yet |
 
 ## Rules

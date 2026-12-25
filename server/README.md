@@ -21,6 +21,15 @@ Run the whole development stack, from the repository root:
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 ```
 
+To run only the API outside Docker:
+
+```bash
+uv run uvicorn app.main:app --reload
+```
+
+On Windows add `--loop asyncio:SelectorEventLoop`. psycopg cannot use the default
+Windows event loop, so without it every database request fails and `/ready` returns 503.
+
 ## Checks
 
 ```bash
@@ -39,6 +48,18 @@ ATLAS_TEST_DB=atlas_test_a uv run pytest tests/integration/test_jobs_api.py
 
 Do not run `test_mvcc.py` or `test_migrations.py` twice at once: each uses a fixed
 database name.
+
+CI (`.github/workflows/ci.yml`) runs all of these and fails if an integration test skips.
+
+## Configuration
+
+Settings come from `ATLAS_*` environment variables or `.env`; see `.env.example`.
+
+- Development: defaults point at the local Compose services.
+- Tests: same server, separate `atlas_test` database.
+- Production: `ATLAS_ENVIRONMENT=production` requires an explicit
+  `ATLAS_DATABASE_URL`. Run migrations from a checkout; the production image does
+  not contain them.
 
 ## Migrations
 

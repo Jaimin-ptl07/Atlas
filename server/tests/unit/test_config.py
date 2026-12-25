@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from app.shared.config import Settings, get_settings
 
 DEV_DATABASE_URL = "postgresql+psycopg://atlas:atlas@localhost:5432/atlas"
@@ -63,3 +66,18 @@ def test_azure_settings_read_unprefixed_env(monkeypatch, fresh_settings):
 
     assert s.azure_document_intelligence_endpoint == "https://example.cognitiveservices.azure.com/"
     assert s.azure_document_intelligence_key == "k"
+
+
+def test_production_requires_an_explicit_database_url(monkeypatch, fresh_settings):
+    monkeypatch.setenv("ATLAS_ENVIRONMENT", "production")
+    monkeypatch.delenv("ATLAS_DATABASE_URL", raising=False)
+
+    with pytest.raises(ValidationError, match="ATLAS_DATABASE_URL must be set"):
+        Settings(_env_file=None)
+
+
+def test_production_accepts_an_explicit_database_url(monkeypatch, fresh_settings):
+    monkeypatch.setenv("ATLAS_ENVIRONMENT", "production")
+    monkeypatch.setenv("ATLAS_DATABASE_URL", "postgresql+psycopg_async://u:p@db/atlas")
+
+    assert Settings(_env_file=None).environment == "production"

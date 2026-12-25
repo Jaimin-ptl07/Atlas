@@ -1145,16 +1145,17 @@ These are not MVP requirements.
 
 ## 20. Existing repository facts to verify
 
-Verified on 25 December 2026, after the foundation restructure:
+Verified on 26 December 2026, after the foundation restructure and week 1 backend work:
 
 - `server/` uses FastAPI, async SQLAlchemy, PostgreSQL/psycopg, Alembic, Pydantic settings, and Uvicorn, on Python 3.13 in both project metadata and Docker.
 - The backend follows the section 7.3 layout. The domain modules are empty packages; no action feature exists.
 - The M4 document/OCR pipeline works and is frozen in `server/app/legacy/documents` (ADR-0012). It includes a complete worker with claims, leases, retries, and a sweeper, and depends on Redis and SeaweedFS.
 - Its claims have no fencing token: a stale worker can overwrite a newer run of the same job. Do not reuse that logic for attempts.
 - Development Compose runs the API, legacy worker, PostgreSQL, Redis, SeaweedFS, and a load generator. Production Compose runs only the API.
-- `/ready` returns a fixed response and does not check the database.
+- `/ready` returns 503 unless PostgreSQL answers a query within 2 seconds. It does not check migration state: the production image does not contain the migrations.
+- Shutdown disposes the database pool and closes the legacy Redis client. Production refuses to start without an explicit `ATLAS_DATABASE_URL`.
 - `client/` is an unmodified Next.js starter app. `packages/python-sdk` is an installable placeholder.
-- There is no CI, authentication, or tenant model.
+- CI is `.github/workflows/ci.yml`. There is no authentication or tenant model.
 
 Current layout: `docs/architecture/repository-structure.md`. Confirm these facts before acting; they will go stale.
 

@@ -10,6 +10,7 @@ services:
       - "8000:8000"
 
     environment:
-      ATLAS_ENV: production
+      ATLAS_ENVIRONMENT: production
+      ATLAS_DATABASE_URL: ${ATLAS_DATABASE_URL:?set ATLAS_DATABASE_URL for production}
 
     restart: unless-stopped
