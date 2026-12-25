@@ -5,7 +5,7 @@ import pytest
 
 @pytest.fixture
 async def queue():
-    from app.queueing.redis_queue import JobQueue
+    from app.legacy.documents.queueing.redis_queue import JobQueue
 
     # Isolated queue name: a running dev worker BLPOPs atlas:jobs on this
     # same Redis and would steal the test's messages mid-flight.

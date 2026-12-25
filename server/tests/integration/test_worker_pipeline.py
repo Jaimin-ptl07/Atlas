@@ -1,12 +1,12 @@
 """Full lifecycle through process_one with a FAKE handler — no Azure here."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from app.models.document import DocumentStatus
-from app.models.job import JobStatus
-from app.services.document import DocumentService
-from app.services.job import JobService
-from app.worker.pipeline import (
+from app.legacy.documents.models.document import DocumentStatus
+from app.legacy.documents.models.job import JobStatus
+from app.legacy.documents.services.document import DocumentService
+from app.legacy.documents.services.job import JobService
+from app.legacy.documents.worker.pipeline import (
     HandlerResult,
     NonRetryableError,
     WorkerDeps,
@@ -104,12 +104,12 @@ async def test_retry_exhaustion_fails(db_session):
         # make it immediately due again (skip the 30s delay)
         from sqlalchemy import update
 
-        from app.models.job import Job
+        from app.legacy.documents.models.job import Job
 
         await db_session.execute(
             update(Job)
             .where(Job.id == job.id)
-            .values(available_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+            .values(available_at=datetime.now(UTC) - timedelta(seconds=1))
         )
         await db_session.commit()
     await db_session.refresh(job)
@@ -139,7 +139,7 @@ async def test_unknown_job_type_fails(db_session):
 async def test_sweeper_reclaims_expired_lease_and_pushes_due(db_session):
     _doc, job = await _seed(db_session)
     await JobService(db_session).claim(job.id)  # now running
-    job.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)  # worker died
+    job.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)  # worker died
     await db_session.commit()
 
     queue = FakeQueue()

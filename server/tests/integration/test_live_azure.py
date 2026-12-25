@@ -36,11 +36,11 @@ class _Factory:
 
 
 async def test_live_ocr_end_to_end(db_session):
-    from app.core.config import get_settings
-    from app.services.document import DocumentService
-    from app.storage.s3 import get_object_storage
-    from app.worker.handlers import default_handlers
-    from app.worker.pipeline import WorkerDeps, process_one
+    from app.legacy.documents.services.document import DocumentService
+    from app.legacy.documents.storage.s3 import get_object_storage
+    from app.legacy.documents.worker.handlers import default_handlers
+    from app.legacy.documents.worker.pipeline import WorkerDeps, process_one
+    from app.shared.config import get_settings
 
     get_object_storage.cache_clear()
     storage = get_object_storage()

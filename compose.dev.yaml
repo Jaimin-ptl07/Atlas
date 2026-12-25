@@ -80,7 +80,7 @@ services:
       context: ./server
       dockerfile: Dockerfile
       target: development
-    command: ["python", "-m", "app.worker"]
+    command: ["python", "-m", "app.legacy.documents.worker"]
     restart: unless-stopped
     env_file:
       - ./server/.env

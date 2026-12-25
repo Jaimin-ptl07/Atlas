@@ -27,12 +27,11 @@ async def test_read_capped_rejects_oversize_before_reading():
     """The size cap must fire without absorbing the body."""
     import io
 
+    import pytest
     from starlette.datastructures import UploadFile
 
-    import pytest
-
-    from app.api.routes.documents import read_capped
-    from app.services.document import FileTooLargeError
+    from app.legacy.documents.routes.documents import read_capped
+    from app.legacy.documents.services.document import FileTooLargeError
 
     big = UploadFile(file=io.BytesIO(b"x" * 64), size=64, filename="big.pdf")
     with pytest.raises(FileTooLargeError):
@@ -42,12 +41,11 @@ async def test_read_capped_rejects_oversize_before_reading():
 async def test_read_capped_aborts_mid_stream_when_size_unknown():
     import io
 
+    import pytest
     from starlette.datastructures import UploadFile
 
-    import pytest
-
-    from app.api.routes.documents import read_capped
-    from app.services.document import FileTooLargeError
+    from app.legacy.documents.routes.documents import read_capped
+    from app.legacy.documents.services.document import FileTooLargeError
 
     unknown_size = UploadFile(file=io.BytesIO(b"x" * 64), size=None, filename="big.pdf")
     with pytest.raises(FileTooLargeError):

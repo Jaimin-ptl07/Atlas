@@ -5,7 +5,7 @@ import pytest
 
 @pytest.fixture
 async def storage():
-    from app.storage.s3 import ObjectStorage
+    from app.legacy.documents.storage.s3 import ObjectStorage
 
     s = ObjectStorage(
         endpoint_url="http://localhost:8333",

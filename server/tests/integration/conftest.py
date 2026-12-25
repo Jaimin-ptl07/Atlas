@@ -1,10 +1,12 @@
 """Integration fixtures: real PostgreSQL, real async SQLAlchemy, no mocks.
 
 Tests run against a DEDICATED database (atlas_test), created and dropped
-per session. The developer's atlas database is never touched except by
+once per session. The developer's atlas database is never touched except by
 administrative CREATE/DROP DATABASE statements — schema changes in the
 dev database are owned by Alembic migrations alone.
 """
+
+import os
 
 import httpx
 import pytest
@@ -16,12 +18,14 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-import app.models  # noqa: F401 - register ORM models on Base.metadata
-from app.core.config import get_settings
-from app.db.base import Base
-from app.db.session import get_db
+import app.model_registry  # noqa: F401 - register ORM models on Base.metadata
+from app.shared.config import get_settings
+from app.shared.database.base import Base
+from app.shared.database.session import get_db
 
-TEST_DB = "atlas_test"
+# Overridable so independent test groups can run at the same time, each
+# against its own database (the fixtures drop and recreate it per test).
+TEST_DB = os.environ.get("ATLAS_TEST_DB", "atlas_test")
 
 
 def _to_sync_url(url: str) -> str:
@@ -51,22 +55,33 @@ def admin_engine() -> Engine:
     return engine
 
 
-@pytest.fixture
-async def pg_engine(admin_engine: Engine) -> AsyncEngine:
-    """Async engine bound to the isolated atlas_test database."""
+@pytest.fixture(scope="session")
+def test_database(admin_engine: Engine) -> str:
+    """Create the isolated database and its schema once per session.
+
+    CREATE/DROP DATABASE costs seconds; per-test isolation comes from the
+    TRUNCATE in db_session instead.
+    """
     with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB}"))
+        conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)"))
         conn.execute(text(f"CREATE DATABASE {TEST_DB}"))
 
-    engine = create_async_engine(_database_url(TEST_DB, sync=False))
     # Test-setup schema creation; the application itself never does this.
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield engine
-    await engine.dispose()
+    engine = create_engine(_database_url(TEST_DB, sync=True))
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    yield TEST_DB
 
     with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB}"))
+        conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)"))
+
+
+@pytest.fixture
+async def pg_engine(test_database: str) -> AsyncEngine:
+    """Async engine bound to the isolated test database (one per event loop)."""
+    engine = create_async_engine(_database_url(test_database, sync=False))
+    yield engine
+    await engine.dispose()
 
 
 @pytest.fixture
@@ -99,9 +114,9 @@ def fake_queue():
 @pytest.fixture
 async def client(db_session: AsyncSession, fake_storage, fake_queue):
     """Async API client: this test's session + in-memory storage/queue."""
+    from app.legacy.documents.queueing.redis_queue import get_job_queue
+    from app.legacy.documents.storage.s3 import get_object_storage
     from app.main import app
-    from app.queueing.redis_queue import get_job_queue
-    from app.storage.s3 import get_object_storage
 
     async def _override_get_db():
         yield db_session

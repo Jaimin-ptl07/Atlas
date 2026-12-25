@@ -1,13 +1,13 @@
 """State-machine transitions on real Postgres — the heart of durability."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.models.document import Document, DocumentStatus
-from app.models.job import Job, JobStatus
-from app.services.document import DocumentService
-from app.services.job import JobService
+from app.legacy.documents.models.document import Document, DocumentStatus
+from app.legacy.documents.models.job import Job, JobStatus
+from app.legacy.documents.services.document import DocumentService
+from app.legacy.documents.services.job import JobService
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ async def test_retryable_failure_requeues_with_delay(db_session, doc_and_job):
     await service.claim(job.id)
     updated = await service.record_failure(job, error="azure 500", retryable=True)
     assert updated.status is JobStatus.QUEUED
-    assert updated.available_at > datetime.now(timezone.utc)
+    assert updated.available_at > datetime.now(UTC)
     await db_session.refresh(doc)
     assert doc.status is DocumentStatus.PROCESSING  # not terminal yet
 
@@ -75,12 +75,12 @@ async def test_attempts_exhaustion_fails_job_and_document(db_session, doc_and_jo
             # Fast-forward past the 30s retry delay so the next claim is due.
             from sqlalchemy import update
 
-            from app.models.job import Job
+            from app.legacy.documents.models.job import Job
 
             await db_session.execute(
                 update(Job)
                 .where(Job.id == job.id)
-                .values(available_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+                .values(available_at=datetime.now(UTC) - timedelta(seconds=1))
             )
             await db_session.commit()
     assert job.status is JobStatus.FAILED
@@ -105,7 +105,7 @@ async def test_reclaim_expired_lease_requeues(db_session, doc_and_job):
     service = JobService(db_session)
     await service.claim(job.id)
     # Simulate worker death: backdate the lease beyond the lease window.
-    job.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    job.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
     await db_session.commit()
     assert await service.reclaim_expired() == 1
     await db_session.refresh(job)
@@ -155,7 +155,7 @@ async def test_zombie_success_cannot_overwrite_completed(db_session, pg_engine, 
 
 
 async def test_zombie_retry_cannot_resurrect_completed(db_session, pg_engine, doc_and_job):
-    doc, job = doc_and_job
+    _, job = doc_and_job
     service = JobService(db_session)
     await service.claim(job.id)
 
@@ -181,7 +181,7 @@ async def test_reclaim_terminally_fails_exhausted_jobs(db_session, doc_and_job):
     await service.claim(job.id)  # attempts -> 1
     from sqlalchemy import update
 
-    from app.models.job import Job
+    from app.legacy.documents.models.job import Job
 
     # Worker died twice more at the Azure call: attempts exhausted, lease lapsed.
     await db_session.execute(
@@ -189,7 +189,7 @@ async def test_reclaim_terminally_fails_exhausted_jobs(db_session, doc_and_job):
         .where(Job.id == job.id)
         .values(
             attempts=3,
-            lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+            lease_expires_at=datetime.now(UTC) - timedelta(seconds=1),
         )
     )
     await db_session.commit()

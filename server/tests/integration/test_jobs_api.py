@@ -2,13 +2,13 @@
 
 import pytest
 
-from app.models.job import JobStatus
-from app.services.job import UnknownJobTypeError
+from app.legacy.documents.models.job import JobStatus
+from app.legacy.documents.services.job import UnknownJobTypeError
 
 
 @pytest.fixture
 async def seeded_job(db_session):
-    from app.services.job import JobService
+    from app.legacy.documents.services.job import JobService
 
     service = JobService(db_session)
     job, _created = await service.create_internal(
@@ -44,7 +44,7 @@ async def test_post_jobs_is_gone(client):
 
 
 async def test_unknown_job_type_rejected(db_session):
-    from app.services.job import JobService
+    from app.legacy.documents.services.job import JobService
 
     with pytest.raises(UnknownJobTypeError):
         await JobService(db_session).create_internal("make_coffee")
@@ -54,7 +54,7 @@ async def test_status_check_constraint_rejects_invalid_value(db_session):
     """The DB itself enforces status validity — the reason for native_enum=False."""
     from sqlalchemy.exc import DBAPIError
 
-    from app.models.job import Job
+    from app.legacy.documents.models.job import Job
 
     db_session.add(Job(job_type="t", status="bogus"))  # type: ignore[arg-type]
     with pytest.raises(DBAPIError):
@@ -74,7 +74,7 @@ async def test_concurrent_same_key_creates_exactly_one_job(pg_engine, db_session
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from app.services.job import JobService
+    from app.legacy.documents.services.job import JobService
 
     factory = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
 

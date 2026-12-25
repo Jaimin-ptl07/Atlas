@@ -31,7 +31,7 @@ async def test_non_pdf_rejected_415(client, fake_storage):
 
 
 async def test_oversize_rejected_413(client, fake_storage, monkeypatch):
-    from app.core.config import get_settings
+    from app.shared.config import get_settings
 
     get_settings.cache_clear()
     monkeypatch.setenv("ATLAS_UPLOAD_MAX_BYTES", "16")

@@ -1,6 +1,6 @@
 """Job contract validation — no database required."""
 
-from app.services.job import KNOWN_JOB_TYPES, UnknownJobTypeError
+from app.legacy.documents.services.job import KNOWN_JOB_TYPES, UnknownJobTypeError
 
 
 def test_known_job_types_contains_ocr():

@@ -1,5 +1,7 @@
 # Azure Document Intelligence prebuilt-layout for the OCR stage
 
+> **Scope:** legacy document pipeline only (ADR-0012).
+
 The first Processing Stage turns an uploaded PDF into text. We chose the `prebuilt-layout` model: `document.content` receives the concatenated page text, and the full analyze-result JSON is persisted as `{uuid}.ocr.json` in object storage so the planned stage 2 (LLM invoice processing) gets tables and reading-order structure without re-OCRing.
 
 ## Considered Options

@@ -1,5 +1,5 @@
-from app.worker.handlers.ocr import classify_azure_status
-from app.worker.pipeline import NonRetryableError
+from app.legacy.documents.worker.handlers.ocr import classify_azure_status
+from app.legacy.documents.worker.pipeline import NonRetryableError
 
 
 def test_429_is_retryable():

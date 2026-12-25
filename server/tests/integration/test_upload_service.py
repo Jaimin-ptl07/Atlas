@@ -1,8 +1,11 @@
+import pytest
 from sqlalchemy import func, select
 
-import pytest
-
-from app.services.document import DocumentService, FileTooLargeError, InvalidFileTypeError
+from app.legacy.documents.services.document import (
+    DocumentService,
+    FileTooLargeError,
+    InvalidFileTypeError,
+)
 from tests.doubles import FakeQueue, InMemoryStorage
 
 PDF_BYTES = b"%PDF-1.4\n%% Atlas test pdf\n"
@@ -46,8 +49,8 @@ async def test_idempotent_replay_returns_original_pair(db_session):
 
 
 async def test_replay_with_different_file_creates_no_second_rows(db_session):
-    from app.models.document import Document
-    from app.models.job import Job
+    from app.legacy.documents.models.document import Document
+    from app.legacy.documents.models.job import Job
 
     await _ingest(db_session, key="k-2")
     await _ingest(db_session, key="k-2", data=b"%PDF-1.4 evil twin", name="twin.pdf")
@@ -61,7 +64,7 @@ async def test_rejects_non_pdf_bytes(db_session):
 
 
 async def test_rejects_oversize(db_session, monkeypatch):
-    from app.core.config import get_settings
+    from app.shared.config import get_settings
 
     get_settings.cache_clear()
     monkeypatch.setenv("ATLAS_UPLOAD_MAX_BYTES", "10")
@@ -73,6 +76,6 @@ async def test_rejects_oversize(db_session, monkeypatch):
 
 
 async def test_redis_outage_does_not_break_upload(db_session):
-    doc, job, created, _, queue = await _ingest(db_session, fail_push=True)
+    _, _, created, _, queue = await _ingest(db_session, fail_push=True)
     assert created is True  # 202-path semantics: sweeper will deliver
     assert queue.items == []

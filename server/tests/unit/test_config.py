@@ -1,4 +1,4 @@
-from app.core.config import Settings, get_settings
+from app.shared.config import Settings, get_settings
 
 DEV_DATABASE_URL = "postgresql+psycopg://atlas:atlas@localhost:5432/atlas"
 

@@ -5,17 +5,18 @@ Revises: 478a7a3c6ff3
 Create Date: 2026-10-03 18:25:26.864522
 
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
+
 # revision identifiers, used by Alembic.
 revision: str = 'b326a1f86d1d'
-down_revision: Union[str, Sequence[str], None] = '478a7a3c6ff3'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = '478a7a3c6ff3'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
