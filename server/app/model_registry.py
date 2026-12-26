@@ -3,4 +3,7 @@
 Alembic and the test suite rely on it: add each new module's models here.
 """
 
-import app.legacy.documents.models  # noqa: F401
+import app.legacy.documents.models
+import app.modules.actions
+import app.modules.audit
+import app.shared.auth.models  # noqa: F401

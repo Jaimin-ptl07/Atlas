@@ -7,7 +7,7 @@ database will report a difference and this test fails.
 
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import CheckConstraint, create_engine, inspect, text
 
 import app.model_registry  # noqa: F401 - register models on Base.metadata
 from app.shared.database.base import Base
@@ -39,9 +39,19 @@ def test_upgrade_head_matches_models(admin_engine):
         with engine.connect() as conn:
             context = MigrationContext.configure(conn)
             diff = compare_metadata(context, Base.metadata)
+            # compare_metadata ignores CHECK constraints, so compare their names.
+            inspector = inspect(conn)
+            migrated_checks = {
+                table: {check["name"] for check in inspector.get_check_constraints(table)}
+                for table in Base.metadata.tables
+            }
     finally:
         engine.dispose()
         with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             conn.execute(text(f"DROP DATABASE IF EXISTS {SCRATCH_DB}"))
 
     assert diff == []
+    assert migrated_checks == {
+        name: {str(c.name) for c in table.constraints if isinstance(c, CheckConstraint)}
+        for name, table in Base.metadata.tables.items()
+    }

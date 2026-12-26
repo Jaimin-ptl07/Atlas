@@ -516,10 +516,12 @@ The exact scope may be adjusted after domain review, but must be enforced by the
 - Canonicalize the action input deterministically.
 - Include a canonicalization/schema version.
 - Calculate a cryptographic hash (e.g. SHA-256) over the canonical representation.
-- Persist the hash and only the minimum required/redacted payload.
+- Persist the hash and the input, with fields the caller marks sensitive replaced by a marker (ADR-0015).
 - If an existing operation key is submitted with a different input fingerprint, return a conflict rather than silently reusing the action.
 - Exclude volatile fields (timestamps, random request IDs) from the business input fingerprint unless they are semantically meaningful.
 - Document canonicalization rules and test them.
+
+The exact rules are in `docs/architecture/input-fingerprint.md`.
 
 Never use a hash as a substitute for authorization or payload validation.
 
@@ -535,37 +537,18 @@ Never use a hash as a substitute for authorization or payload validation.
 - `AUTHORIZED`: current policy and required approval permit an attempt.
 - `EXECUTING`: one attempt has been claimed and dispatched/started according to the SDK protocol.
 - `SUCCEEDED`: the external effect is supported by an accepted receipt or authoritative confirmation.
-- `FAILED`: the operation is known not to have been applied, or a failure class is definitively non-retriable under the contract.
+- `FAILED`: the operation is known not to have been applied, and a retry cannot succeed. Terminal.
 - `OUTCOME_UNKNOWN`: the operation may have been applied, but Atlas does not have adequate evidence.
 - `RECONCILING`: an authoritative lookup or evidence-gathering process is in progress.
-- `NOT_APPLIED`: reconciliation has established that the operation did not occur. A new attempt still requires current authorization.
+- `NOT_APPLIED`: the current attempt or reconciliation has established that the operation did not occur. A new attempt still requires current authorization.
 - `MANUAL_REVIEW`: automated reconciliation cannot establish the outcome and an operator is required.
 - `REJECTED`: a reviewer rejected an approval request.
 
 A terminal-state policy must be explicit. Some states may be terminal for a particular action version while allowing a separately identified new action. Do not reopen a successful action for a new business operation.
 
-### 9.2 Permitted transitions (initial proposal)
+### 9.2 Permitted transitions
 
-> Known gaps in this table are listed in `docs/product/open-design-questions.md`. Settle them in week 2 before implementing it.
-
-```text
-REQUESTED -> DENIED
-REQUESTED -> AWAITING_APPROVAL
-REQUESTED -> AUTHORIZED
-AWAITING_APPROVAL -> REJECTED
-AWAITING_APPROVAL -> AUTHORIZED
-AUTHORIZED -> EXECUTING
-EXECUTING -> SUCCEEDED
-EXECUTING -> FAILED
-EXECUTING -> OUTCOME_UNKNOWN
-OUTCOME_UNKNOWN -> RECONCILING
-RECONCILING -> SUCCEEDED
-RECONCILING -> NOT_APPLIED
-RECONCILING -> MANUAL_REVIEW
-NOT_APPLIED -> AUTHORIZED   (only after fresh policy/authorization check)
-MANUAL_REVIEW -> SUCCEEDED  (with evidence and authorized operator decision)
-MANUAL_REVIEW -> NOT_APPLIED (with evidence and authorized operator decision)
-```
+The transition table, its conditions, and the failure-mode matrix are in `docs/architecture/action-lifecycle.md`, which replaces the initial proposal that was here.
 
 The domain layer must reject illegal transitions. The database should enforce appropriate optimistic version checks/constraints where practical. Every transition creates an ActionEvent in the same transaction as the state change.
 
@@ -638,6 +621,8 @@ async with atlas.action(
         receipt={"provider_reference": result.refund_id}
     )
 ```
+
+Python cannot skip an `async with` body, so entering the context raises a specific exception when the action must not run: denied, rejected, approval pending, already finished, outcome unresolved, or claimed by another caller. The handler body runs only with a valid claim.
 
 Potential typed result categories:
 
@@ -760,6 +745,8 @@ The initial decision set:
 - `ALLOW` / authorized.
 - `DENY`.
 - `REQUIRE_APPROVAL`.
+
+If no policy matches an action, the decision is `DENY`, with a reason that names the missing policy.
 
 Policy evaluation must record:
 
@@ -1015,7 +1002,7 @@ Atlas does not store customer provider secrets by default. The customer handler 
 ### 17.5 Sensitive payload handling
 
 - Minimize persisted payloads.
-- Redact known sensitive fields.
+- Replace fields the caller marks sensitive before storing the input (ADR-0015).
 - Allow customer-configurable payload retention.
 - Avoid logging raw inputs/provider responses by default.
 - Store hashes and safe summaries where possible.
@@ -1148,7 +1135,7 @@ These are not MVP requirements.
 Verified on 26 December 2026, after the foundation restructure and week 1 backend work:
 
 - `server/` uses FastAPI, async SQLAlchemy, PostgreSQL/psycopg, Alembic, Pydantic settings, and Uvicorn, on Python 3.13 in both project metadata and Docker.
-- The backend follows the section 7.3 layout. The domain modules are empty packages; no action feature exists.
+- The backend follows the section 7.3 layout. The action state machine, input fingerprint, and first tables exist (week 2); no action endpoint does. The other domain modules are empty packages.
 - The M4 document/OCR pipeline works and is frozen in `server/app/legacy/documents` (ADR-0012). It includes a complete worker with claims, leases, retries, and a sweeper, and depends on Redis and SeaweedFS.
 - Its claims have no fencing token: a stale worker can overwrite a newer run of the same job. Do not reuse that logic for attempts.
 - Development Compose runs the API, legacy worker, PostgreSQL, Redis, SeaweedFS, and a load generator. Production Compose runs only the API.
@@ -1372,6 +1359,7 @@ Add action authorization and action-bound human approval.
 - Bind approval to action/input hash/resource/policy version.
 - Add expiry and one-time decision semantics.
 - Recheck current policy/authorization before claim.
+- Add a minimal role model: who may decide approvals.
 - Add API routes and unit/integration tests.
 
 ### Exit gate
@@ -1532,7 +1520,7 @@ Critical concurrency and failure scenarios are reproducible and pass automatical
 
 - Hash API keys and support revocation/rotation.
 - Enforce tenant/project scope on all queries.
-- Implement Developer, Operator, Administrator roles.
+- Complete the Developer, Operator, Administrator roles started in week 6.
 - Enforce operator permissions on decisions and manual resolutions.
 - Redact sensitive inputs and logs.
 - Add request size/rate limits.
@@ -1945,7 +1933,6 @@ Do not prematurely decide these without evidence:
 
 - Should Atlas support only write-capable actions initially, or also consequential read/export operations?
 - Should action registration be synchronous with policy decision, or can some low-risk policy checks be local/cached?
-- How much customer payload should Atlas store versus only fingerprints and redacted summaries?
 - Which provider adapters are most valuable for the first users?
 - Is a customer-local Atlas agent/sidecar needed for private networking or low-latency control?
 - Which approval workflows need assignment, escalation, delegation, or timeout in the first release?

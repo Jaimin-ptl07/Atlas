@@ -1,0 +1,78 @@
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.modules.actions.domain.state_machine import ActionState
+from app.shared.database.base import Base
+
+
+class Action(Base):
+    """One logical business operation (ADR-0008). Attempts live elsewhere."""
+
+    __tablename__ = "actions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID]
+    project_id: Mapped[uuid.UUID]
+    agent_id: Mapped[uuid.UUID]
+    name: Mapped[str] = mapped_column(String(200))
+    operation_key: Mapped[str] = mapped_column(String(255))
+    resource_type: Mapped[str] = mapped_column(String(100))
+    resource_id: Mapped[str] = mapped_column(String(255))
+    input_fingerprint: Mapped[str] = mapped_column(String(80))
+    # Never the raw input: fields marked sensitive are replaced first (ADR-0015).
+    stored_input: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )
+    state: Mapped[ActionState] = mapped_column(
+        Enum(
+            ActionState,
+            name="ck_actions_state",
+            native_enum=False,
+            create_constraint=True,
+            length=32,
+        ),
+        default=ActionState.REQUESTED,
+    )
+    # Increases with every state change; writers condition their UPDATE on it.
+    version: Mapped[int] = mapped_column(BigInteger, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id", "agent_id"],
+            ["agents.tenant_id", "agents.project_id", "agents.id"],
+            name="fk_actions_agent",
+        ),
+        UniqueConstraint(
+            "tenant_id", "project_id", "operation_key", name="uq_actions_operation_key"
+        ),
+        # Target for scoped foreign keys from events, attempts, and approvals.
+        UniqueConstraint("tenant_id", "project_id", "id", name="uq_actions_scope"),
+        CheckConstraint("operation_key <> ''", name="ck_actions_operation_key"),
+        CheckConstraint(
+            "input_fingerprint ~ '^v[0-9]+:[0-9a-f]{64}$'",
+            name="ck_actions_input_fingerprint",
+        ),
+        CheckConstraint("version >= 1", name="ck_actions_version"),
+        Index("ix_actions_state", "tenant_id", "project_id", "state", "created_at"),
+    )
