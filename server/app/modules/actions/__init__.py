@@ -1,8 +1,9 @@
 """Logical business operations: identity, input fingerprint, and lifecycle state.
 
-Registration and queries arrive in week 3 of the blueprint roadmap.
+Claims and outcomes arrive in week 5 of the blueprint roadmap.
 """
 
+from app.modules.actions.api import router
 from app.modules.actions.domain.fingerprint import (
     InvalidActionInputError,
     compute_fingerprint,
@@ -23,4 +24,5 @@ __all__ = [
     "InvalidActionInputError",
     "compute_fingerprint",
     "ensure_transition",
+    "router",
 ]

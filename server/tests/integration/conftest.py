@@ -7,6 +7,7 @@ dev database are owned by Alembic migrations alone.
 """
 
 import os
+import uuid
 
 import httpx
 import pytest
@@ -128,3 +129,48 @@ async def client(db_session: AsyncSession, fake_storage, fake_queue):
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def api(pg_engine: AsyncEngine, db_session: AsyncSession):
+    """API client that opens one session per request, as production does."""
+    from app.main import app
+
+    factory = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
+
+    async def _get_db():
+        async with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _get_db
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test/api/v1") as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def new_project(db_session: AsyncSession):
+    """Create a tenant, project, agent, and key; return the request headers and IDs."""
+    from app import admin
+
+    async def create(name: str = "acme", agent: str = "refund-bot") -> dict:
+        def build(session):
+            tenant_id = admin.create_tenant(session, name)
+            project_id = admin.create_project(session, uuid.UUID(tenant_id), "support")
+            agent_id = admin.create_agent(session, uuid.UUID(project_id), agent)
+            key = admin.create_key(session, uuid.UUID(project_id), "test")
+            return {
+                "headers": {"Authorization": f"Bearer {key}"},
+                "tenant_id": tenant_id,
+                "project_id": project_id,
+                "agent_id": agent_id,
+                "key": key,
+                "key_id": uuid.UUID(key.split("_")[1]),
+            }
+
+        project = await db_session.run_sync(build)
+        await db_session.commit()
+        return project
+
+    return create

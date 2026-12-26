@@ -1135,7 +1135,7 @@ These are not MVP requirements.
 Verified on 26 December 2026, after the foundation restructure and week 1 backend work:
 
 - `server/` uses FastAPI, async SQLAlchemy, PostgreSQL/psycopg, Alembic, Pydantic settings, and Uvicorn, on Python 3.13 in both project metadata and Docker.
-- The backend follows the section 7.3 layout. The action state machine, input fingerprint, and first tables exist (week 2); no action endpoint does. The other domain modules are empty packages.
+- The backend follows the section 7.3 layout. Actions can be registered and read through an API-key authenticated API (week 3). The other domain modules, except audit, are empty packages.
 - The M4 document/OCR pipeline works and is frozen in `server/app/legacy/documents` (ADR-0012). It includes a complete worker with claims, leases, retries, and a sweeper, and depends on Redis and SeaweedFS.
 - Its claims have no fencing token: a stale worker can overwrite a newer run of the same job. Do not reuse that logic for attempts.
 - Development Compose runs the API, legacy worker, PostgreSQL, Redis, SeaweedFS, and a load generator. Production Compose runs only the API.

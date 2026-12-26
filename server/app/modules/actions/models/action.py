@@ -74,5 +74,6 @@ class Action(Base):
             name="ck_actions_input_fingerprint",
         ),
         CheckConstraint("version >= 1", name="ck_actions_version"),
+        Index("ix_actions_created", "tenant_id", "project_id", "created_at", "id"),
         Index("ix_actions_state", "tenant_id", "project_id", "state", "created_at"),
     )

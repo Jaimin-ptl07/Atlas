@@ -1,0 +1,82 @@
+"""Every query is scoped by the principal's tenant and project. Never commits."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.actions.domain.state_machine import ActionState
+from app.modules.actions.models import Action
+from app.shared.auth import Principal
+from app.shared.auth.models import Agent
+
+
+def _scoped(principal: Principal):
+    return select(Action).where(
+        Action.tenant_id == principal.tenant_id, Action.project_id == principal.project_id
+    )
+
+
+async def find_agent_id(
+    session: AsyncSession, principal: Principal, name: str
+) -> uuid.UUID | None:
+    return await session.scalar(
+        select(Agent.id).where(
+            Agent.tenant_id == principal.tenant_id,
+            Agent.project_id == principal.project_id,
+            Agent.name == name,
+        )
+    )
+
+
+async def insert_action(
+    session: AsyncSession, principal: Principal, values: dict[str, Any]
+) -> Action | None:
+    """Insert, or return None if the operation key exists.
+
+    Waits for a concurrent insert of the same key to commit or roll back.
+    """
+    return await session.scalar(
+        insert(Action)
+        .values(tenant_id=principal.tenant_id, project_id=principal.project_id, **values)
+        .on_conflict_do_nothing(constraint="uq_actions_operation_key")
+        .returning(Action)
+    )
+
+
+async def get_by_operation_key(
+    session: AsyncSession, principal: Principal, operation_key: str
+) -> Action | None:
+    return await session.scalar(
+        _scoped(principal).where(Action.operation_key == operation_key)
+    )
+
+
+async def get_action(
+    session: AsyncSession, principal: Principal, action_id: uuid.UUID
+) -> Action | None:
+    return await session.scalar(_scoped(principal).where(Action.id == action_id))
+
+
+async def list_actions(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    limit: int,
+    state: ActionState | None,
+    name: str | None,
+    before: tuple[datetime, uuid.UUID] | None,
+) -> Sequence[Action]:
+    query = _scoped(principal)
+    if state is not None:
+        query = query.where(Action.state == state)
+    if name is not None:
+        query = query.where(Action.name == name)
+    if before is not None:
+        query = query.where(tuple_(Action.created_at, Action.id) < before)
+    query = query.order_by(Action.created_at.desc(), Action.id.desc()).limit(limit)
+    return (await session.scalars(query)).all()

@@ -27,7 +27,8 @@ def get_async_engine() -> AsyncEngine:
     without code changes. pool_timeout stays at SQLAlchemy's 30s default.
     """
     settings = get_settings()
-    pool_kwargs: dict = {"pool_pre_ping": True}
+    # hide_parameters: database errors are logged, and parameters hold action input.
+    pool_kwargs: dict = {"pool_pre_ping": True, "hide_parameters": True}
     if not settings.database_url.startswith("sqlite"):
         # QueuePool sizing applies to real DB backends; SQLite's StaticPool
         # (test/CI convenience) rejects these args.
