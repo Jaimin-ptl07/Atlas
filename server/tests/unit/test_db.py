@@ -5,8 +5,8 @@ import pytest
 def _clear_db_caches():
     """Reset cached settings/engines after each test so env overrides don't leak."""
     yield
-    from app.core.config import get_settings
-    from app.db import session as db_session
+    from app.shared.config import get_settings
+    from app.shared.database import session as db_session
 
     get_settings.cache_clear()
     db_session.get_async_engine.cache_clear()
@@ -14,8 +14,8 @@ def _clear_db_caches():
 
 
 def _use_in_memory_sqlite(monkeypatch):
-    from app.core.config import get_settings
-    from app.db import session as db_session
+    from app.shared.config import get_settings
+    from app.shared.database import session as db_session
 
     monkeypatch.setenv("ATLAS_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
     get_settings.cache_clear()
@@ -27,7 +27,7 @@ async def test_get_db_yields_working_session_then_closes_it(monkeypatch):
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from app.db.session import get_db
+    from app.shared.database.session import get_db
 
     closed = []
     original_close = AsyncSession.close
@@ -54,7 +54,7 @@ async def test_get_db_yields_working_session_then_closes_it(monkeypatch):
 async def test_get_db_rolls_back_when_request_fails(monkeypatch):
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from app.db.session import get_db
+    from app.shared.database.session import get_db
 
     rolled_back = []
     original_rollback = AsyncSession.rollback
@@ -77,7 +77,7 @@ async def test_get_db_rolls_back_when_request_fails(monkeypatch):
 
 
 async def test_engine_uses_configured_database_url(monkeypatch):
-    from app.db.session import get_async_engine
+    from app.shared.database.session import get_async_engine
 
     _use_in_memory_sqlite(monkeypatch)
 
@@ -87,7 +87,7 @@ async def test_engine_uses_configured_database_url(monkeypatch):
 def test_base_supports_declarative_models():
     from sqlalchemy.orm import Mapped, mapped_column
 
-    from app.db.base import Base
+    from app.shared.database.base import Base
 
     class Widget(Base):
         __tablename__ = "test_widgets"
@@ -98,8 +98,8 @@ def test_base_supports_declarative_models():
 
 
 def test_engine_uses_configured_pool_limits(monkeypatch):
-    from app.core.config import get_settings
-    from app.db import session as db_session
+    from app.shared.config import get_settings
+    from app.shared.database import session as db_session
 
     # Postgres URL: engine construction configures the pool but never
     # connects, so this test needs no live database.

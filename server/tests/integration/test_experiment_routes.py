@@ -3,14 +3,14 @@
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.models  # noqa: F401
-from app.core.config import get_settings
-from app.db.session import get_db
+import app.model_registry  # noqa: F401
+from app.shared.config import get_settings
+from app.shared.database.session import get_db
 
 
 def _fresh_app(monkeypatch, enabled: bool):
-    from app.db import session as db_session
     from app.main import create_app
+    from app.shared.database import session as db_session
 
     monkeypatch.setenv("ATLAS_EXPERIMENTS_ENABLED", str(enabled).lower())
     get_settings.cache_clear()
@@ -40,7 +40,7 @@ async def test_experiment_routes_absent_when_disabled(monkeypatch, db_session):
 
 async def test_instrumented_read_records_all_timings(monkeypatch, db_session):
     from app.experiments.metrics import attach_instrumentation, experiment_metrics
-    from app.models.document import Document
+    from app.legacy.documents.models.document import Document
 
     # The get_db override bypasses get_async_engine(); attach listeners to
     # the engine the fixture session actually uses.

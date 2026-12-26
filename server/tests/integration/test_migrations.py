@@ -9,8 +9,8 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, text
 
-import app.models  # noqa: F401 - register models on Base.metadata
-from app.db.base import Base
+import app.model_registry  # noqa: F401 - register models on Base.metadata
+from app.shared.database.base import Base
 
 ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
 SCRATCH_DB = "atlas_migration_test"

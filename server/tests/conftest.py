@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from app.core.config import get_settings
+from app.shared.config import get_settings
 
 # psycopg's async adapter is incompatible with Windows' default
 # ProactorEventLoop — force the selector loop for the test suite.

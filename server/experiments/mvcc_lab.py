@@ -444,7 +444,7 @@ def main() -> None:
 
     keys = list(EXPERIMENTS) if args.exp == "all" else [k.upper() for k in args.exp.split(",")]
 
-    from app.db.session import get_engine
+    from app.shared.database.session import get_engine
 
     admin = get_engine()
     with lab_database(admin) as engine:

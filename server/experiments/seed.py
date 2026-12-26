@@ -9,8 +9,8 @@ import argparse
 
 from sqlalchemy import insert, text
 
-from app.db.session import get_engine
-from app.models.document import Document
+from app.legacy.documents.models.document import Document
+from app.shared.database.session import get_engine
 
 
 def seed(count: int) -> None:

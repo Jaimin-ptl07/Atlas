@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # enables pipefail
+
+env:
+  UV_VERSION: "0.8.17" # keep equal to server/Dockerfile
+  COMPOSE_FILE: compose.yaml:compose.dev.yaml
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: cp server/.env.example server/.env
+      - run: docker compose up -d --wait postgres redis seaweedfs
+      - run: uv sync --locked
+        working-directory: server
+      - run: uv run ruff check .
+        working-directory: server
+      - run: uv run alembic upgrade head
+        working-directory: server
+      - run: uv run pytest tests/unit
+        working-directory: server
+      - name: Integration tests (a skip is a failure)
+        working-directory: server
+        run: |
+          uv run pytest tests/integration -m "not live_azure" -rs | tee /tmp/integration.log
+          if grep -q '^SKIPPED' /tmp/integration.log; then
+            echo "::error::Integration tests were skipped"
+            exit 1
+          fi
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cp server/.env.example server/.env
+      - name: Development image is ready and can load the legacy worker
+        run: |
+          docker compose up -d --build --wait postgres server
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8000/ready
+          docker compose exec -T server python -c "import app.legacy.documents.worker.__main__"
+          docker compose stop server
+      - name: Production image is ready
+        run: |
+          docker build --target production -t atlas-server:ci server
+          docker run -d --name atlas-prod --network host \
+            -e ATLAS_ENVIRONMENT=production \
+            -e ATLAS_DATABASE_URL=postgresql+psycopg_async://atlas:atlas@localhost:5432/atlas \
+            atlas-server:ci
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8000/ready
+      - if: failure()
+        run: |
+          docker compose logs --tail 100
+          docker logs atlas-prod || true
+
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv build --wheel --out-dir dist packages/python-sdk
+      - run: uv run --isolated --no-project --python 3.11 --with dist/*.whl python -c "import atlas"
+
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

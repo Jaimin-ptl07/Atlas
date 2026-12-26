@@ -2,10 +2,10 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
 
-import app.models  # noqa: F401 - imports register models on Base.metadata
+import app.model_registry  # noqa: F401 - imports register models on Base.metadata
 from alembic import context
-from app.core.config import get_settings
-from app.db.base import Base
+from app.shared.config import get_settings
+from app.shared.database.base import Base
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

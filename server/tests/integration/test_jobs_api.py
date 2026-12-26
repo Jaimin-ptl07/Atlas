@@ -1,47 +1,60 @@
-"""Job lifecycle API — the public seam for Atlas' async processing foundation.
+"""GET /jobs/{id} is the observability surface; creation is internal (ADR-0004)."""
 
-Slice 1: POST /jobs persists a job and returns it as it will be polled.
-"""
+import pytest
 
-from uuid import UUID
-
-
-async def test_create_job_returns_201_queued_with_uuid(client):
-    response = await client.post("/jobs", json={"job_type": "document.ingest"})
-
-    assert response.status_code == 201
-    body = response.json()
-    assert body["job_type"] == "document.ingest"
-    assert body["status"] == "queued"
-    UUID(body["id"])  # parseable UUID, not an integer sequence
-    assert body["created_at"] is not None
-    assert body["updated_at"] is not None
+from app.legacy.documents.models.job import JobStatus
+from app.legacy.documents.services.job import UnknownJobTypeError
 
 
-async def test_get_job_round_trips_state(client):
-    created = (await client.post("/jobs", json={"job_type": "document.ocr"})).json()
+@pytest.fixture
+async def seeded_job(db_session):
+    from app.legacy.documents.services.job import JobService
 
-    response = await client.get(f"/jobs/{created['id']}")
+    service = JobService(db_session)
+    job, _created = await service.create_internal(
+        "ocr_document", payload={"document_id": 1, "storage_path": "x.pdf"}
+    )
+    return job
 
-    assert response.status_code == 200
-    assert response.json() == created  # nothing happens yet: state is stable
+
+async def test_get_job_returns_pipeline_fields(client, seeded_job):
+    resp = await client.get(f"/jobs/{seeded_job.id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == JobStatus.QUEUED.value
+    assert body["attempts"] == 0
+    assert body["max_attempts"] == 3
+    assert body["error"] is None
+    assert body["result"] is None
 
 
-async def test_get_unknown_job_returns_404(client):
-    from uuid import uuid4
+async def test_get_missing_job_404(client):
+    import uuid
 
-    response = await client.get(f"/jobs/{uuid4()}")
+    resp = await client.get(f"/jobs/{uuid.uuid4()}")
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Job not found"
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Job not found"
+
+async def test_post_jobs_is_gone(client):
+    # 404, not 405: the collection route is deleted entirely — only
+    # GET /jobs/{id} exists, so no path shape matches POST /jobs.
+    resp = await client.post("/jobs", json={"job_type": "ocr_document"})
+    assert resp.status_code == 404
+
+
+async def test_unknown_job_type_rejected(db_session):
+    from app.legacy.documents.services.job import JobService
+
+    with pytest.raises(UnknownJobTypeError):
+        await JobService(db_session).create_internal("make_coffee")
 
 
 async def test_status_check_constraint_rejects_invalid_value(db_session):
     """The DB itself enforces status validity — the reason for native_enum=False."""
-    import pytest
     from sqlalchemy.exc import DBAPIError
 
-    from app.models.job import Job
+    from app.legacy.documents.models.job import Job
 
     db_session.add(Job(job_type="t", status="bogus"))  # type: ignore[arg-type]
     with pytest.raises(DBAPIError):
@@ -49,65 +62,32 @@ async def test_status_check_constraint_rejects_invalid_value(db_session):
     await db_session.rollback()
 
 
-async def test_idempotent_replay_returns_same_job(client):
-    headers = {"Idempotency-Key": "abc123"}
-    first = await client.post("/jobs", json={"job_type": "document.ingest"}, headers=headers)
-
-    second = await client.post("/jobs", json={"job_type": "document.ingest"}, headers=headers)
-
-    assert first.status_code == 201  # created
-    assert second.status_code == 200  # replayed
-    assert second.json() == first.json()  # same job, byte-for-byte
-
-
-async def test_keyless_posts_create_distinct_jobs(client):
-    first = await client.post("/jobs", json={"job_type": "document.ingest"})
-    second = await client.post("/jobs", json={"job_type": "document.ingest"})
-
-    assert first.status_code == 201
-    assert second.status_code == 201  # NULL keys never collide
-    assert first.json()["id"] != second.json()["id"]
-
-
 async def test_concurrent_same_key_creates_exactly_one_job(pg_engine, db_session):
-    """The race that matters: two simultaneous retries, one job.
+    """The race that matters: two simultaneous creates, one job.
 
-    Uses a production-like get_db override (fresh session per request) so
-    the two inserts genuinely contend on the unique index.
+    Ported from the M3 POST /jobs race test — the unique-index contention
+    lives in create_internal now, so the race is proven at the service
+    seam with two production-like sessions.
     """
     import asyncio
 
-    import httpx
+    from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from app.db.session import get_db
-    from app.main import app
+    from app.legacy.documents.services.job import JobService
 
     factory = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
 
-    async def _override():
+    async def _create() -> tuple:
         async with factory() as session:
-            yield session
-
-    app.dependency_overrides[get_db] = _override
-    try:
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            headers = {"Idempotency-Key": "race-1"}
-            payload = {"job_type": "document.ingest"}
-            first, second = await asyncio.gather(
-                client.post("/jobs", json=payload, headers=headers),
-                client.post("/jobs", json=payload, headers=headers),
+            return await JobService(session).create_internal(
+                "ocr_document", idempotency_key="race-1"
             )
-    finally:
-        app.dependency_overrides.clear()
 
-    codes = sorted([first.status_code, second.status_code])
-    assert codes == [200, 201]  # one winner, one replay — never two creates
+    (job_a, created_a), (job_b, created_b) = await asyncio.gather(_create(), _create())
 
-    assert first.json()["id"] == second.json()["id"]
-
-    from sqlalchemy import text
+    assert sorted([created_a, created_b]) == [False, True]  # one winner, one replay
+    assert job_a.id == job_b.id
 
     count = (await db_session.execute(text("SELECT count(*) FROM jobs"))).scalar_one()
     assert count == 1
