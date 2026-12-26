@@ -24,7 +24,7 @@ def get_async_engine() -> AsyncEngine:
     Creating it does NOT connect — connections are opened lazily and held
     in the engine's connection pool. Pool sizing comes from Settings
     (pool_size + max_overflow), so experiments can change it via env
-    without code changes. pool_timeout stays at SQLAlchemy's 30s default.
+    without code changes.
     """
     settings = get_settings()
     # hide_parameters: database errors are logged, and parameters hold action input.
@@ -35,6 +35,9 @@ def get_async_engine() -> AsyncEngine:
         pool_kwargs |= {
             "pool_size": settings.pool_size,
             "max_overflow": settings.max_overflow,
+            # Callers give up after about 10 seconds, so waiting longer helps nobody.
+            "pool_timeout": 5,
+            "connect_args": {"connect_timeout": 5},
         }
     engine = create_async_engine(settings.database_url, **pool_kwargs)
 

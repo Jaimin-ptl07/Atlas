@@ -85,6 +85,9 @@ def test_database(admin_engine: Engine) -> str:
     with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)"))
         conn.execute(text(f"CREATE DATABASE {TEST_DB}"))
+        # Do not wait for the disk at each commit. Only a crash of PostgreSQL itself
+        # could tell the difference, and no test does that.
+        conn.execute(text(f"ALTER DATABASE {TEST_DB} SET synchronous_commit = off"))
 
     # Test-setup schema creation; the application itself never does this.
     engine = create_engine(_database_url(TEST_DB, sync=True))

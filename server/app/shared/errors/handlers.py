@@ -1,3 +1,4 @@
+import logging
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request
@@ -7,9 +8,13 @@ from fastapi.exception_handlers import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 
 from app.shared.errors.api_error import ApiError
+
+logger = logging.getLogger(__name__)
 
 
 def _is_versioned(request: Request) -> bool:
@@ -54,7 +59,25 @@ async def _http_error(request: Request, exc: HTTPException) -> Response:
     )
 
 
+async def _database_error(request: Request, exc: Exception) -> Response:
+    """The caller cannot tell whether a commit went through, but repeating is safe."""
+    if isinstance(exc, DBAPIError) and not (
+        exc.connection_invalidated or isinstance(exc, (OperationalError, InterfaceError))
+    ):
+        raise exc  # a mistake of ours, not an outage
+    # Type only: driver messages can contain host and user names.
+    logger.error("Database unavailable: %s", type(exc).__name__)
+    if not _is_versioned(request):
+        return JSONResponse(status_code=503, content={"detail": "Service Unavailable"})
+    message = "Atlas cannot reach its database. Repeat the request."
+    return await _api_error(
+        request, ApiError(503, "UNAVAILABLE", message, headers={"Retry-After": "1"})
+    )
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(DBAPIError, _database_error)
+    app.add_exception_handler(PoolTimeoutError, _database_error)
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(HTTPException, _http_error)

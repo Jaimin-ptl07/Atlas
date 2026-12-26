@@ -34,6 +34,7 @@ returns it, or a new one, and records it on the action's first event.
 | 400, 422 | `INVALID_REQUEST` | Unreadable JSON, or fails the schema; unknown fields are rejected |
 | 422 | `INVALID_ACTION_INPUT` | No [canonical form](../architecture/input-fingerprint.md), a NUL character, or a `sensitive_fields` entry that matches nothing |
 | 422 | `UNKNOWN_AGENT` | The project has no agent with this name |
+| 503 | `UNAVAILABLE` | Atlas cannot reach its database. Repeat the request |
 
 Errors never repeat the values that were sent.
 
