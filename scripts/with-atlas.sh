@@ -42,7 +42,9 @@ person() { # prints the generated password
 tenant=$(admin create-tenant test)
 project=$(admin create-project "$tenant" test)
 admin create-agent "$project" refund-bot >/dev/null
+admin create-agent "$project" extraction-agent >/dev/null
 admin set-policy "$project" payments.refund ../examples/policies/refund.json
+admin set-policy "$project" financial_field.update ../examples/financial-correction/policy.json
 
 export ATLAS_TEST_ENDPOINT=$endpoint
 export ATLAS_TEST_API_KEY; ATLAS_TEST_API_KEY=$(admin create-key "$project" test)

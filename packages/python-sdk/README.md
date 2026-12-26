@@ -27,6 +27,8 @@ A [policy](../../docs/architecture/policies.md) decides whether the action may r
 needs approval, entering raises `ApprovalPendingError`; run the same code again after the
 decision.
 
+Every name is in the [reference](../../docs/api/python-sdk.md).
+
 ## Saying what happened
 
 | Call | When |

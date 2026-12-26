@@ -1545,6 +1545,10 @@ Analyst-approved correction of an extracted financial field.
 9. Atlas stores receipt and marks success.
 10. Console shows the complete action history.
 
+### Status, 27 December 2026
+
+`examples/financial-correction/` implements this flow in Atlas's repository. It differs in one way: instead of a second outbox, the SDK's lookup reads `processed_actions`. The same transaction protects both, and there is one mechanism less to run. FDI itself is unchanged so far. See [MVP acceptance](mvp-acceptance.md).
+
 ### Required failure test
 
 FDI commits the financial update but crashes before reporting to Atlas. On restart, FDI's outbox publishes the same event; Atlas deduplicates it and reconciles the action without repeating the business mutation.

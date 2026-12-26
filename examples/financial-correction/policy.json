@@ -1,0 +1,7 @@
+[
+  {
+    "decision": "require_approval",
+    "reason": "An analyst has to check every correction against its source.",
+    "approval_ttl_seconds": 86400
+  }
+]
