@@ -33,3 +33,7 @@ Create the first person with the commands in [server/README.md](../server/README
 ```bash
 scripts/with-atlas.sh scripts/console-test.sh   # from the repository root
 ```
+
+`e2e-example/` tests the reference application in Docker Compose. Start it as
+[its README](../examples/customer-support-agent/README.md) says, then run
+`npx playwright test --config playwright.example.config.ts`.

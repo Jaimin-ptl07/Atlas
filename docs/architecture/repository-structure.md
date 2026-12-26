@@ -26,8 +26,8 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, running actions, typed errors | Working |
 | `client/` | Next.js console: overview, actions, approvals, exceptions | Working |
 | `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
-| `examples/` | `run_action.py` and a sample policy; reference application later | Working |
-| `scripts/` | `with-atlas.sh` starts a real server and worker; `contract-test.sh` and `console-test.sh` test the SDK and the console against them, also in CI | Working |
+| `examples/` | `run_action.py`, a sample policy, and the reference application `customer-support-agent/` | Working |
+| `scripts/` | `with-atlas.sh` starts a real server and worker; `contract-test.sh`, `console-test.sh`, and `example-test.sh` test the SDK, the console, and the reference application against them, also in CI | Working |
 
 ## Rules
 

@@ -98,8 +98,8 @@ Settings come from `ATLAS_*` environment variables or `.env`; see `.env.example`
 - Development: defaults point at the local Compose services.
 - Tests: same server, separate `atlas_test` database.
 - Production: `ATLAS_ENVIRONMENT=production` requires an explicit
-  `ATLAS_DATABASE_URL`. Run migrations from a checkout; the production image does
-  not contain them.
+  `ATLAS_DATABASE_URL`. Migrate before starting a new version: run
+  `alembic upgrade head` in the production image.
 
 ## Migrations
 

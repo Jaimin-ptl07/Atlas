@@ -9,6 +9,12 @@ authenticated API or the [Python SDK](packages/python-sdk/README.md). Policies, 
 through the API. The console shows actions and decides approvals. Unknown outcomes are settled
 by lookups or by an operator.
 
+## See it work
+
+[A support agent](examples/customer-support-agent/README.md) that refunds orders: approve one
+in the console, let the payment provider go silent after paying, and watch Atlas find out
+what happened. It needs only Docker.
+
 ## Documentation
 
 - [Product and engineering blueprint](docs/product/ATLAS_PRODUCT_AND_ENGINEERING_BLUEPRINT.md): scope, architecture, 12-week plan
