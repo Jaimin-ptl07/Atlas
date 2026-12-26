@@ -1,7 +1,7 @@
 """Every query is scoped by the principal's tenant and project. Never commits."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -60,6 +60,17 @@ async def get_action(
     session: AsyncSession, principal: Principal, action_id: uuid.UUID
 ) -> Action | None:
     return await session.scalar(_scoped(principal).where(Action.id == action_id))
+
+
+async def get_actions(
+    session: AsyncSession, principal: Principal, action_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Action]:
+    actions = await session.scalars(
+        _scoped(principal)
+        .where(Action.id.in_(action_ids))
+        .execution_options(populate_existing=True)
+    )
+    return {action.id: action for action in actions}
 
 
 async def list_actions(

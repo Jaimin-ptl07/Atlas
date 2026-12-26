@@ -23,7 +23,9 @@ The body runs only if Atlas grants this caller the claim; otherwise entering rai
 `ActionNotRunnableError`. Your code calls the provider directly. Atlas never sees the
 provider's credentials.
 
-Policies arrive in week 6. Until then no action is authorized, so entering always raises.
+A [policy](../../docs/architecture/policies.md) decides whether the action may run. If it
+needs approval, entering raises `ApprovalPendingError`; run the same code again after the
+decision.
 
 ## Saying what happened
 
@@ -40,7 +42,7 @@ A background task extends the lease while the body runs. Blocking code stops it,
 blocking calls in a thread. If something slow comes before the provider call, check
 `attempt.lease_is_valid` first.
 
-A runnable example is in [`examples/register_action.py`](../../examples/register_action.py).
+A runnable example is in [`examples/run_action.py`](../../examples/run_action.py).
 
 ## Behaviour
 
@@ -78,8 +80,8 @@ uv run pytest
 ```
 
 `tests/test_contract.py` skips unless `ATLAS_TEST_ENDPOINT` and `ATLAS_TEST_API_KEY` point
-at a project with the agent `refund-bot`. It also needs a worker, a lease of a few seconds,
-and the server's test-only app; the `server` job in `.github/workflows/ci.yml` shows how.
+at a running server.
+`scripts/contract-test.sh` in the repository root sets everything up.
 
 The SDK must never import from `server/`. They share only the
 [HTTP contract](../../docs/api/action-api.md).

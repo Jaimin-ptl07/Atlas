@@ -47,29 +47,8 @@ jobs:
             echo "::error::Integration tests were skipped"
             exit 1
           fi
-      - name: SDK and example against a running server
-        run: |
-          cd server
-          # The app plus a test-only route that authorizes actions, and short leases.
-          export ATLAS_ATTEMPT_LEASE_SECONDS=3 ATLAS_LEASE_SWEEP_SECONDS=0.5
-          uv run uvicorn tests.support.authorizing_app:app --port 18080 > /tmp/server.log 2>&1 &
-          uv run python -m app.workers > /tmp/worker.log 2>&1 &
-          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:18080/ready
-          tenant=$(uv run python -m app.admin create-tenant ci)
-          project=$(uv run python -m app.admin create-project "$tenant" sdk)
-          uv run python -m app.admin create-agent "$project" refund-bot
-          key=$(uv run python -m app.admin create-key "$project" ci)
-          cd ../packages/python-sdk
-          ATLAS_TEST_ENDPOINT=http://localhost:18080 ATLAS_TEST_API_KEY=$key \
-            uv run --locked --python 3.11 pytest tests/test_contract.py -rs | tee /tmp/contract.log
-          if grep -q '^SKIPPED' /tmp/contract.log; then
-            echo "::error::Contract tests were skipped"
-            exit 1
-          fi
-          cd ../..
-          ATLAS_ENDPOINT=http://localhost:18080 ATLAS_API_KEY=$key uv run examples/register_action.py
-      - if: failure()
-        run: cat /tmp/server.log /tmp/worker.log || true
+      - name: SDK and example against a running server and worker
+        run: scripts/contract-test.sh
 
   images:
     runs-on: ubuntu-latest

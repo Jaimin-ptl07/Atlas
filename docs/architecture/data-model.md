@@ -5,6 +5,10 @@ erDiagram
     tenants ||--o{ projects : owns
     projects ||--o{ agents : registers
     projects ||--o{ api_keys : issues
+    tenants ||--o{ users : employs
+    projects ||--o{ project_members : "grants roles to"
+    users ||--o{ project_members : has
+    users ||--o{ user_sessions : "signs in with"
     projects ||--o{ policies : defines
     policies ||--|{ policy_versions : has
     agents ||--o{ actions : initiates
@@ -20,12 +24,12 @@ erDiagram
 
 | Table | Owner | State |
 |---|---|---|
-| `tenants`, `projects`, `agents`, `api_keys` | `shared/auth` | Migrated |
+| `tenants`, `projects`, `agents`, `api_keys`, `users`, `project_members`, `user_sessions` | `shared/auth` | Migrated |
 | `actions` | `modules/actions` | Migrated |
 | `action_events` | `modules/audit` | Migrated |
 | `action_attempts` | `modules/attempts` | Migrated |
-| `policies`, `policy_versions` | `modules/policies` | Week 6 |
-| `approvals` | `modules/approvals` | Week 6 |
+| `policies`, `policy_versions` | `modules/policies` | Migrated |
+| `approvals` | `modules/approvals` | Migrated |
 | `receipts`, `reconciliation_requests` | `modules/reconciliation` | Week 8 |
 | `outbox_events` | `modules/notifications` | Week 8 |
 
@@ -39,8 +43,10 @@ Tables that are not migrated are a sketch. Settle their columns with their first
 | A row cannot reference another tenant's parent | Foreign keys include `tenant_id` and `project_id` |
 | Only defined states | `ck_actions_state` |
 | Events of an action have one order | `uq_action_events_sequence` |
+| One open approval per action | `uq_approvals_open` |
+| One policy per action name | `uq_policies_action_name` |
 | One active attempt per action | `uq_action_attempts_active` |
 | One attempt per claim request, one number per attempt | `uq_action_attempts_claim_request`, `uq_action_attempts_number` |
 
-Legal transitions and insert-only events are enforced by the application, not the
+Legal transitions, insert-only events, and immutable policy versions are enforced by the application, not the
 database. `shared/auth` holds the ownership tables because every module needs them.

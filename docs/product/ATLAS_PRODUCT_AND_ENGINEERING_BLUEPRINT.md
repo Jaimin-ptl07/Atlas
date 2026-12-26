@@ -709,24 +709,7 @@ Use a short transaction and row lock/conditional update. Create the attempt and 
 
 Start with simple deterministic policies. Avoid building a general-purpose policy language before users need it.
 
-Example concept:
-
-```yaml
-name: refund-policy
-version: 1
-action: payments.refund
-rules:
-  - when:
-      amount_lte: 2000
-    decision: allow
-  - when:
-      amount_gt: 2000
-      amount_lte: 10000
-    decision: require_approval
-  - when:
-      amount_gt: 10000
-    decision: deny
-```
+The rule format and its semantics are in `docs/architecture/policies.md`.
 
 The actual schema should be typed and validated; do not execute arbitrary YAML, Python expressions, or user-provided code.
 
@@ -1127,7 +1110,7 @@ These are not MVP requirements.
 Verified on 26 December 2026, after the foundation restructure and week 1 backend work:
 
 - `server/` uses FastAPI, async SQLAlchemy, PostgreSQL/psycopg, Alembic, Pydantic settings, and Uvicorn, on Python 3.13 in both project metadata and Docker.
-- The backend follows the section 7.3 layout. Actions can be registered and read through an API-key authenticated API (week 3). The other domain modules, except audit, are empty packages.
+- The backend follows the section 7.3 layout. Actions, attempts, policies, approvals, and audit work (week 6). Reconciliation and notifications are empty packages.
 - The M4 document/OCR pipeline works and is frozen in `server/app/legacy/documents` (ADR-0012). It includes a complete worker with claims, leases, retries, and a sweeper, and depends on Redis and SeaweedFS.
 - Its claims have no fencing token: a stale worker can overwrite a newer run of the same job. Do not reuse that logic for attempts.
 - Development Compose runs the API, legacy worker, PostgreSQL, Redis, SeaweedFS, and a load generator. Production Compose runs only the API.

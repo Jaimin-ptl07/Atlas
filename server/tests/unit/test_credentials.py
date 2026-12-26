@@ -1,6 +1,6 @@
 import pytest
 
-from app.shared.auth.api_keys import generate_api_key, parse_api_key, secret_matches
+from app.shared.auth.credentials import generate_api_key, parse_api_key, secret_matches
 
 
 def test_generated_key_round_trips():

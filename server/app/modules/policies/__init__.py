@@ -1,4 +1,16 @@
-"""Versioned deterministic policies and their evaluation.
+"""Versioned deterministic policies and their evaluation."""
 
-Not implemented yet: scheduled for week 6 of the blueprint roadmap.
-"""
+from app.modules.policies.api import router
+from app.modules.policies.evaluator import Decision, Facts, Rule, Rules
+from app.modules.policies.service import PolicyService, PolicyVerdict, evaluate_policy
+
+__all__ = [
+    "Decision",
+    "Facts",
+    "PolicyService",
+    "PolicyVerdict",
+    "Rule",
+    "Rules",
+    "evaluate_policy",
+    "router",
+]

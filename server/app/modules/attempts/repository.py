@@ -11,11 +11,6 @@ from app.modules.attempts.models import ActionAttempt, AttemptStatus, Outcome
 from app.shared.auth import Principal
 
 
-async def database_time(session: AsyncSession) -> datetime:
-    """The time now, unlike now(), which is when the transaction started."""
-    return (await session.execute(select(func.clock_timestamp()))).scalar_one()
-
-
 def _scoped(principal: Principal, action_id: uuid.UUID):
     return select(ActionAttempt).where(
         ActionAttempt.tenant_id == principal.tenant_id,

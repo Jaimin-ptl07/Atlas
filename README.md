@@ -5,14 +5,14 @@ An open-source, self-hostable action integrity platform for AI agents.
 > Know what your agent attempted. Control what it is allowed to do. Establish what actually happened.
 
 **Status:** pre-MVP. Agents can register actions and read them back through an
-authenticated API or the [Python SDK](packages/python-sdk/README.md). Claims, leases, and outcome reports work, but nothing
-can authorize an action until policies exist. Approvals and reconciliation do not exist yet.
+authenticated API or the [Python SDK](packages/python-sdk/README.md). Policies, approvals, claims, and outcome reports work
+through the API. The web console and reconciliation do not exist yet.
 
 ## Documentation
 
 - [Product and engineering blueprint](docs/product/ATLAS_PRODUCT_AND_ENGINEERING_BLUEPRINT.md): scope, architecture, 12-week plan
 - [Open design questions](docs/product/open-design-questions.md)
-- [Action lifecycle](docs/architecture/action-lifecycle.md), [input fingerprint](docs/architecture/input-fingerprint.md), [data model](docs/architecture/data-model.md), and [API](docs/api/action-api.md)
+- [Action lifecycle](docs/architecture/action-lifecycle.md), [input fingerprint](docs/architecture/input-fingerprint.md), [policies](docs/architecture/policies.md), [data model](docs/architecture/data-model.md), and [API](docs/api/action-api.md)
 - [Repository structure](docs/architecture/repository-structure.md)
 - [Glossary](CONTEXT.md) and [decisions](docs/adr/)
 

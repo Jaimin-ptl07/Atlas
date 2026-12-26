@@ -1,6 +1,20 @@
-"""Credential verification and tenant/project scope resolution."""
+"""Credential verification, roles, and tenant/project scope resolution."""
 
-from app.shared.auth.dependencies import PrincipalDep, authenticate
-from app.shared.auth.principal import Principal
+from app.shared.auth.dependencies import (
+    AdministratorDep,
+    ApplicationDep,
+    OperatorDep,
+    PrincipalDep,
+    SignedInDep,
+)
+from app.shared.auth.principal import Principal, Role
 
-__all__ = ["Principal", "PrincipalDep", "authenticate"]
+__all__ = [
+    "AdministratorDep",
+    "ApplicationDep",
+    "OperatorDep",
+    "Principal",
+    "PrincipalDep",
+    "Role",
+    "SignedInDep",
+]

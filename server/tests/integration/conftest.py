@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 import app.model_registry  # noqa: F401 - register ORM models on Base.metadata
+from app.shared.auth import Role
 from app.shared.config import get_settings
 from app.shared.database.base import Base
 from app.shared.database.session import get_db
@@ -149,17 +150,31 @@ async def api(pg_engine: AsyncEngine, db_session: AsyncSession):
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(autouse=True)
+def cheap_passwords(monkeypatch):
+    """The real cost, covered by unit tests, would dominate every test here."""
+    monkeypatch.setattr("app.shared.auth.passwords._N", 2)
+
+
 @pytest.fixture
 def new_project(db_session: AsyncSession):
     """Create a tenant, project, agent, and key; return the request headers and IDs."""
     from app import admin
 
-    async def create(name: str = "acme", agent: str = "refund-bot") -> dict:
+    async def create(
+        name: str = "acme",
+        agent: str = "refund-bot",
+        policies: dict[str, list] | None = None,
+    ) -> dict:
+        """`policies` maps action names to rules. By default refunds are allowed."""
         def build(session):
             tenant_id = admin.create_tenant(session, name)
             project_id = admin.create_project(session, uuid.UUID(tenant_id), "support")
             agent_id = admin.create_agent(session, uuid.UUID(project_id), agent)
             key = admin.create_key(session, uuid.UUID(project_id), "test")
+            allow = {"payments.refund": [{"decision": "allow", "reason": "Small refunds."}]}
+            for action_name, rules in (allow if policies is None else policies).items():
+                admin.set_policy(session, uuid.UUID(project_id), action_name, rules)
             return {
                 "headers": {"Authorization": f"Bearer {key}"},
                 "tenant_id": tenant_id,
@@ -172,5 +187,33 @@ def new_project(db_session: AsyncSession):
         project = await db_session.run_sync(build)
         await db_session.commit()
         return project
+
+    return create
+
+
+@pytest.fixture
+def new_person(api, db_session: AsyncSession):
+    """Create a person with a role, sign in, and return the request headers."""
+    from app import admin
+
+    async def create(project: dict, role: str, email: str = "sam@acme.test") -> dict:
+        def build(session):
+            tenant_id = uuid.UUID(project["tenant_id"])
+            user_id, password = admin.create_user(session, tenant_id, email).split()
+            admin.set_role(
+                session, uuid.UUID(project["project_id"]), uuid.UUID(user_id), Role(role)
+            )
+            return user_id, password
+
+        user_id, password = await db_session.run_sync(build)
+        await db_session.commit()
+        response = await api.post("/sessions", json={"email": email, "password": password})
+        assert response.status_code == 201
+        return {
+            "headers": {"Authorization": f"Bearer {response.json()['token']}"},
+            "user_id": user_id,
+            "email": email,
+            "password": password,
+        }
 
     return create

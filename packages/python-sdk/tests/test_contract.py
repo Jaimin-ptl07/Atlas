@@ -39,7 +39,7 @@ def request(**overrides):
 async def test_register_repeat_conflict_and_read(client):
     wanted = request()
     action = await client.register_action(**wanted)
-    assert action.state is atlas.ActionState.REQUESTED
+    assert action.state is atlas.ActionState.AUTHORIZED
     assert await client.register_action(**wanted) == action
 
     with pytest.raises(atlas.OperationKeyConflictError) as conflict:
@@ -48,7 +48,8 @@ async def test_register_repeat_conflict_and_read(client):
 
     stored = await client.get_action(action.id)
     assert stored.input == {"amount": 2000, "card": {"$atlas": "redacted"}}
-    [event] = await client.list_action_events(action.id)
+    event, decision = await client.list_action_events(action.id)
+    assert decision.type == "policy.allowed"
     assert (event.type, event.actor_id) == ("action.requested", str(action.agent_id))
     assert len(event.data["request_id"]) == 32
     assert action.agent_id in {agent.id for agent in await client.list_agents()}
@@ -80,15 +81,6 @@ async def test_refusals(client):
             await stranger.list_agents()
 
 
-async def authorized(client):
-    """Register an action and authorize it through the test server's extra route."""
-    wanted = request()
-    action = await client.register_action(**wanted)
-    async with httpx.AsyncClient() as http:
-        (await http.post(f"{ENDPOINT}/test/authorize/{action.id}")).raise_for_status()
-    return wanted, action.id
-
-
 async def refund(client, wanted, provider):
     async with client.action(**wanted) as attempt:
         try:
@@ -101,7 +93,8 @@ async def refund(client, wanted, provider):
 
 async def test_action_runs_once(client):
     provider = FakeProvider()
-    wanted, action_id = await authorized(client)
+    wanted = request()
+    action_id = (await client.register_action(**wanted)).id
     results = await asyncio.gather(
         *(refund(client, wanted, provider) for _ in range(10)), return_exceptions=True
     )
@@ -114,7 +107,8 @@ async def test_action_runs_once(client):
 async def test_commit_then_timeout_is_unknown_and_not_retried(client):
     provider = FakeProvider()
     provider.failure = "timeout_after"
-    wanted, action_id = await authorized(client)
+    wanted = request()
+    action_id = (await client.register_action(**wanted)).id
     with pytest.raises(httpx.ReadTimeout):
         await refund(client, wanted, provider)
     assert (await client.get_action(action_id)).state == "OUTCOME_UNKNOWN"
@@ -128,14 +122,16 @@ async def test_commit_then_timeout_is_unknown_and_not_retried(client):
 async def test_provider_rejection_is_final(client):
     provider = FakeProvider()
     provider.failure = "reject"
-    wanted, action_id = await authorized(client)
+    wanted = request()
+    action_id = (await client.register_action(**wanted)).id
     await refund(client, wanted, provider)
     assert (await client.get_action(action_id)).state == "FAILED"
 
 
 async def test_dead_process_becomes_unknown(client):
-    """Needs a running worker and a lease of a few seconds."""
-    wanted, action_id = await authorized(client)
+    """Needs a running worker and a short lease."""
+    wanted = request()
+    action_id = (await client.register_action(**wanted)).id
     execution = client.action(**wanted)
     await execution.__aenter__()
     execution._heartbeats.cancel()  # as if the process died here
@@ -145,3 +141,37 @@ async def test_dead_process_becomes_unknown(client):
     assert (await client.get_action(action_id)).state == "OUTCOME_UNKNOWN"
     with pytest.raises(atlas.OutcomeUnresolvedError):
         await client.action(**wanted).__aenter__()
+
+
+async def test_approval_flow(client):
+    provider = FakeProvider()
+    wanted = request(input={"amount": 5000}, sensitive_fields=[])
+    with pytest.raises(atlas.ApprovalPendingError) as pending:
+        await refund(client, wanted, provider)
+    assert provider.refunds == {}
+
+    async with httpx.AsyncClient(base_url=f"{ENDPOINT}/api/v1") as http:
+        credentials = {
+            "email": os.environ["ATLAS_TEST_OPERATOR_EMAIL"],
+            "password": os.environ["ATLAS_TEST_OPERATOR_PASSWORD"],
+        }
+        token = (await http.post("/sessions", json=credentials)).json()["token"]
+        http.headers["Authorization"] = f"Bearer {token}"
+        params = {"action_id": str(pending.value.action.id)}
+        [approval] = (await http.get("/approvals", params=params)).json()["items"]
+        decision = {"decision": "approve", "reason": "Customer was charged twice."}
+        decided = await http.post(f"/approvals/{approval['id']}/decision", json=decision)
+        assert decided.status_code == 200
+
+    await refund(client, wanted, provider)
+    with pytest.raises(atlas.ActionAlreadySucceededError):
+        await refund(client, wanted, provider)
+    assert len(provider.refunds) == 1
+
+
+async def test_policy_denial(client):
+    provider = FakeProvider()
+    wanted = request(input={"amount": 10001}, sensitive_fields=[])
+    with pytest.raises(atlas.ActionDeniedError, match="not allowed"):
+        await refund(client, wanted, provider)
+    assert provider.refunds == {}
