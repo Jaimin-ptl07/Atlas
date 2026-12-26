@@ -12,6 +12,7 @@ from typing import Any, Self, TypeVar
 import httpx
 
 from atlas import errors, models
+from atlas.execution import ActionExecution
 
 T = TypeVar("T")
 
@@ -97,6 +98,38 @@ class Atlas:
         }
         return await self._call("POST", "/actions", models.parse_action, body=body)
 
+    def action(
+        self,
+        *,
+        name: str,
+        operation_key: str,
+        agent: str,
+        resource: models.Resource,
+        input: dict[str, Any],
+        sensitive_fields: Sequence[str] = (),
+    ) -> ActionExecution:
+        """Perform an action at most once at a time:
+
+        async with atlas.action(...) as attempt:
+            refund = await provider.refund(idempotency_key=attempt.idempotency_key)
+            attempt.mark_applied(provider_reference=refund.id)
+
+        Entering raises an ActionNotRunnableError, and the body does not run, unless
+        Atlas grants this caller a claim. If the body raises, the outcome is reported
+        as unknown unless it was marked first.
+        """
+        return ActionExecution(
+            self,
+            {
+                "name": name,
+                "operation_key": operation_key,
+                "agent": agent,
+                "resource": resource,
+                "input": input,
+                "sensitive_fields": sensitive_fields,
+            },
+        )
+
     async def get_action(self, action_id: uuid.UUID | str) -> models.Action:
         return await self._call("GET", f"/actions/{_uuid(action_id)}", models.parse_action)
 
@@ -134,7 +167,10 @@ class Atlas:
         params: dict[str, Any] | None = None,
         body: dict[str, Any] | None = None,
     ) -> T:
-        """Send a request that is safe to repeat, retrying while Atlas is unreachable."""
+        """Send a request that is safe to repeat, retrying while Atlas is unreachable.
+
+        Every endpoint is safe to repeat: claims and reports identify themselves.
+        """
         request_id = uuid.uuid4().hex  # the same for every try
         headers = {"X-Request-ID": request_id}
         _inject_trace_context(headers)

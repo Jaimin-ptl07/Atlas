@@ -1,12 +1,15 @@
-"""The SDK against a running Atlas server. Needs a key whose project has `refund-bot`."""
+"""The SDK against a running Atlas server and worker (see the package README)."""
 
+import asyncio
 import os
 import uuid
 
+import httpx
 import pytest
 
 import atlas
 from atlas import Atlas, Resource
+from tests.fake_provider import FakeProvider
 
 ENDPOINT = os.environ.get("ATLAS_TEST_ENDPOINT")
 API_KEY = os.environ.get("ATLAS_TEST_API_KEY")
@@ -75,3 +78,70 @@ async def test_refusals(client):
     async with Atlas(ENDPOINT, api_key="atlas_wrong") as stranger:
         with pytest.raises(atlas.AuthenticationError):
             await stranger.list_agents()
+
+
+async def authorized(client):
+    """Register an action and authorize it through the test server's extra route."""
+    wanted = request()
+    action = await client.register_action(**wanted)
+    async with httpx.AsyncClient() as http:
+        (await http.post(f"{ENDPOINT}/test/authorize/{action.id}")).raise_for_status()
+    return wanted, action.id
+
+
+async def refund(client, wanted, provider):
+    async with client.action(**wanted) as attempt:
+        try:
+            reference = await provider.refund(2000, idempotency_key=attempt.idempotency_key)
+        except httpx.HTTPStatusError:
+            attempt.mark_not_applied(reason="declined", retriable=False)
+        else:
+            attempt.mark_applied(provider_reference=reference)
+
+
+async def test_action_runs_once(client):
+    provider = FakeProvider()
+    wanted, action_id = await authorized(client)
+    results = await asyncio.gather(
+        *(refund(client, wanted, provider) for _ in range(10)), return_exceptions=True
+    )
+    assert results.count(None) == 1
+    assert all(isinstance(r, atlas.ActionNotRunnableError) for r in results if r is not None)
+    assert len(provider.refunds) == 1
+    assert (await client.get_action(action_id)).state == "SUCCEEDED"
+
+
+async def test_commit_then_timeout_is_unknown_and_not_retried(client):
+    provider = FakeProvider()
+    provider.failure = "timeout_after"
+    wanted, action_id = await authorized(client)
+    with pytest.raises(httpx.ReadTimeout):
+        await refund(client, wanted, provider)
+    assert (await client.get_action(action_id)).state == "OUTCOME_UNKNOWN"
+
+    provider.failure = None
+    with pytest.raises(atlas.OutcomeUnresolvedError):
+        await refund(client, wanted, provider)
+    assert len(provider.refunds) == 1
+
+
+async def test_provider_rejection_is_final(client):
+    provider = FakeProvider()
+    provider.failure = "reject"
+    wanted, action_id = await authorized(client)
+    await refund(client, wanted, provider)
+    assert (await client.get_action(action_id)).state == "FAILED"
+
+
+async def test_dead_process_becomes_unknown(client):
+    """Needs a running worker and a lease of a few seconds."""
+    wanted, action_id = await authorized(client)
+    execution = client.action(**wanted)
+    await execution.__aenter__()
+    execution._heartbeats.cancel()  # as if the process died here
+    async with asyncio.timeout(20):
+        while (await client.get_action(action_id)).state == "EXECUTING":
+            await asyncio.sleep(0.25)
+    assert (await client.get_action(action_id)).state == "OUTCOME_UNKNOWN"
+    with pytest.raises(atlas.OutcomeUnresolvedError):
+        await client.action(**wanted).__aenter__()

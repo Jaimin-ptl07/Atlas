@@ -8,18 +8,19 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `server/app/api/health.py` | `/health` (liveness) and `/ready` (503 unless PostgreSQL answers within 2 seconds) | Working |
 | `server/app/api/v1/` | `/api/v1` router, where modules register, and `/agents` | Working |
 | `server/app/admin.py` | Command line tool for tenants, projects, agents, and API keys | Working |
-| `server/app/modules/actions/` | State machine, input fingerprint, registration, and reads | No claims yet |
+| `server/app/modules/actions/` | State machine, input fingerprint, registration, and reads | Working |
+| `server/app/modules/attempts/` | Claims, leases, heartbeats, outcome reports, lease expiry | Working |
 | `server/app/modules/audit/` | `action_events` table, append and list | Working |
-| `server/app/modules/` (others) | Five domain modules | Empty packages |
+| `server/app/modules/` (others) | Four domain modules | Empty packages |
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
 | `server/app/shared/auth/` | Ownership tables, API keys, and the `Principal` that scopes every query | Working |
 | `server/app/shared/errors` | `/api/v1` error envelope | Working |
 | `server/app/shared/observability` | Request IDs | Working |
 | `server/app/shared/security`, `clock` | Cross-cutting code | Empty packages |
-| `server/app/workers/` | Control plane workers | Empty package |
+| `server/app/workers/` | `python -m app.workers`: expires leases | Working |
 | `server/app/legacy/documents/` | Frozen M4 pipeline | Working, frozen |
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
-| `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, typed errors | Cannot run actions yet |
+| `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, running actions, typed errors | Working |
 | `client/` | Next.js console | Unmodified starter app |
 | `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
 | `examples/` | `register_action.py`; reference application later | Working |

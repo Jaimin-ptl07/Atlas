@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     pool_size: int = 5
     max_overflow: int = 10
 
+    # How long a claimed attempt stays active without a heartbeat.
+    attempt_lease_seconds: int = Field(default=60, ge=1, le=3600)
+    # How often the control plane worker looks for expired leases.
+    lease_sweep_seconds: float = Field(default=5.0, gt=0, le=300)
+
     # M4 — async pipeline. Postgres owns state; Redis is transport only.
     redis_url: str = "redis://localhost:6379/0"
     s3_endpoint: str = "http://localhost:8333"

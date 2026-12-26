@@ -1,26 +1,44 @@
 # Atlas Python SDK
 
-Registers an agent's actions with Atlas and reads their state. Python 3.11 or later.
-Pre-release: the interface can still change.
+Runs an agent's actions under a claim, so that each happens at most once at a time and
+its outcome is recorded. Python 3.11 or later. Pre-release: the interface can still change.
 
 ```python
 from atlas import Atlas, Resource
 
 async with Atlas("http://localhost:8000", api_key=key) as atlas:
-    action = await atlas.register_action(
+    async with atlas.action(
         name="payments.refund",
         operation_key="case:1042:refund:1",
         agent="refund-bot",
         resource=Resource(type="invoice", id="INV-104"),
         input={"amount": 2000, "card": {"number": "4111..."}},
         sensitive_fields=["/card/number"],
-    )
-    action.ensure_authorized()  # raises, unless the state is AUTHORIZED
+    ) as attempt:
+        refund = await provider.refund(2000, idempotency_key=attempt.idempotency_key)
+        attempt.mark_applied(provider_reference=refund.id)
 ```
 
-It cannot run actions yet. Claims, and the `async with atlas.action(...)` interface built
-on them, arrive in week 5. `ensure_authorized()` alone does not make it safe to act:
-two callers can both pass it, but only one can hold a claim.
+The body runs only if Atlas grants this caller the claim; otherwise entering raises an
+`ActionNotRunnableError`. Your code calls the provider directly. Atlas never sees the
+provider's credentials.
+
+Policies arrive in week 6. Until then no action is authorized, so entering always raises.
+
+## Saying what happened
+
+| Call | When |
+|---|---|
+| `mark_applied(provider_reference=...)` | The provider confirmed the effect |
+| `mark_not_applied(reason=..., retriable=...)` | The effect certainly did not happen, such as a documented rejection |
+| `mark_unknown(reason=...)` | Anything else |
+
+If the body raises without a mark, Atlas records "unknown" with the exception's type, and
+the exception continues. A timeout is never proof that nothing happened.
+
+A background task extends the lease while the body runs. Blocking code stops it, so run
+blocking calls in a thread. If something slow comes before the provider call, check
+`attempt.lease_is_valid` first.
 
 A runnable example is in [`examples/register_action.py`](../../examples/register_action.py).
 
@@ -31,7 +49,7 @@ A runnable example is in [`examples/register_action.py`](../../examples/register
   `OperationKeyConflictError`.
 - **Input**: JSON values without fractional numbers. Send `"20.50"` or whole cents.
 - **Retries**: connection errors, timeouts, and 502, 503, and 504 are retried twice by
-  default. That is safe because every call is a read or a repeatable registration.
+  default. That is safe because Atlas recognises a repeated registration, claim, or report.
 - **Tracing**: every call sends an `X-Request-ID`, which errors include and Atlas records
   on the action's first event. With `atlas-sdk[otel]`, the current OpenTelemetry trace is
   sent too.
@@ -47,7 +65,9 @@ All derive from `AtlasError`.
 | `NotFoundError` | Not in this key's project |
 | `InvalidRequestError` | Can never succeed as written; see `code` and `details` |
 | `OperationKeyConflictError` | The key belongs to an action with different content |
-| `ActionNotRunnableError` | Base of the errors from `ensure_authorized()`, one per reason |
+| `ActionNotRunnableError` | The action must not run now. Subclasses give the reason |
+| `OutcomeNotReportedError` | The body ended without a mark. Recorded as unknown |
+| `OutcomeNotRecordedError` | The body ran, but the result is not final in Atlas. Do not repeat the operation |
 
 ## Development
 
@@ -58,7 +78,8 @@ uv run pytest
 ```
 
 `tests/test_contract.py` skips unless `ATLAS_TEST_ENDPOINT` and `ATLAS_TEST_API_KEY` point
-at a running server and a project with the agent `refund-bot`.
+at a project with the agent `refund-bot`. It also needs a worker, a lease of a few seconds,
+and the server's test-only app; the `server` job in `.github/workflows/ci.yml` shows how.
 
 The SDK must never import from `server/`. They share only the
 [HTTP contract](../../docs/api/action-api.md).

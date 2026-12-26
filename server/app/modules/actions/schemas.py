@@ -2,18 +2,11 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.actions.domain.state_machine import ActionState
+from app.shared.validation import Text
 
-
-def _storable(value: str) -> str:
-    if "\x00" in value:  # PostgreSQL cannot store it
-        raise ValueError("must not contain a NUL character")
-    return value
-
-
-Text = Annotated[str, AfterValidator(_storable)]
 ActionName = Annotated[Text, Field(min_length=1, max_length=200)]
 
 

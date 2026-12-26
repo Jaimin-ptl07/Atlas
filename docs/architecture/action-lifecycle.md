@@ -2,7 +2,7 @@
 
 The contract for action states, attempts, and outcomes. Transitions are implemented in
 `server/app/modules/actions/domain/state_machine.py`; claims, leases, and outcome
-reports arrive in week 5. Terms are defined in [CONTEXT.md](../../CONTEXT.md).
+reports in `server/app/modules/attempts/`. Terms are defined in [CONTEXT.md](../../CONTEXT.md).
 
 ## States and transitions
 
@@ -66,7 +66,7 @@ If no policy matches the action, the decision is `DENIED`, with a reason that na
 missing policy.
 
 Every transition increments the action's `version` and writes one event in the same
-transaction. The update is conditional on the version that was read.
+transaction, while holding the action's row lock.
 
 `SUCCEEDED`, `FAILED`, `DENIED`, and `REJECTED` are terminal and keep their operation
 key. The caller uses a new key for a new business operation.
@@ -103,7 +103,7 @@ When in doubt, report `unknown`.
 - **Claim.** One short transaction locks the action row, rechecks policy and approval,
   creates the attempt, and moves the action to `EXECUTING`.
 - **Lost claim response.** The caller sends a `claim_request_id`. Repeating it returns
-  the same attempt instead of a conflict.
+  the same attempt instead of a conflict, until the lease ends.
 - **Fencing token.** The attempt number, which increases per action. Atlas accepts a
   state change only from the current attempt.
 - **Lease.** Timed by the PostgreSQL clock only. A heartbeat extends it only while the
@@ -124,8 +124,8 @@ Evidence that an earlier attempt was applied can arrive after the action reached
 - **No attempt running** (`NOT_APPLIED`, `AWAITING_APPROVAL`, `AUTHORIZED`): the action
   moves to `MANUAL_REVIEW`, which blocks claims.
 - **A new attempt is running** (`EXECUTING`): Atlas cannot recall it. It finishes, and the
-  action is flagged as a possible duplicate. If it ends `NOT_APPLIED`, the action moves
-  to `MANUAL_REVIEW`.
+  action is flagged as a possible duplicate. If it reports `not_applied`, even as final,
+  the action moves through `NOT_APPLIED` to `MANUAL_REVIEW`.
 - **Terminal**: the state stays. The evidence is stored and the action is flagged.
 
 ## Failure modes

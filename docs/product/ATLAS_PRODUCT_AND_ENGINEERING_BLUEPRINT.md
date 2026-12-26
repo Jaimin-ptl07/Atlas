@@ -595,7 +595,7 @@ The SDK and control plane need a small, explicit protocol.
 
 ### 10.2 Provisional SDK interface
 
-The public API is not frozen. Registration and reads exist (`packages/python-sdk`); the execution interface below is illustrative:
+The public API is not frozen. It exists in `packages/python-sdk`:
 
 ```python
 from atlas import Atlas, Resource
@@ -611,26 +611,18 @@ async with atlas.action(
     agent="refund-bot",
     resource=Resource(type="invoice", id="INV-104"),
     input={"amount": 2000},
-) as ctx:
+) as attempt:
     result = await payment_provider.refund(
         invoice_id="INV-104",
         amount=2000,
-        idempotency_key=ctx.idempotency_key,
+        idempotency_key=attempt.idempotency_key,
     )
-    ctx.report_success(
-        receipt={"provider_reference": result.refund_id}
-    )
+    attempt.mark_applied(provider_reference=result.refund_id)
 ```
 
 Python cannot skip an `async with` body, so entering the context raises a specific exception when the action must not run: denied, rejected, approval pending, already finished, outcome unresolved, or claimed by another caller. The handler body runs only with a valid claim.
 
-Potential typed result categories:
-
-```python
-ActionResult.applied(receipt=...)
-ActionResult.not_applied(reason=...)
-ActionResult.unknown(reason=...)
-```
+The body reports with `mark_applied`, `mark_not_applied`, or `mark_unknown`. Without a report, the outcome is unknown.
 
 The final interface must avoid hiding important control flow in magic decorator behavior. Explicit async context managers and typed outcomes are acceptable starting points. A decorator may be a convenience layer after the underlying protocol is stable.
 

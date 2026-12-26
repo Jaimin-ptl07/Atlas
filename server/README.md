@@ -30,6 +30,13 @@ uv run uvicorn app.main:app --reload
 On Windows add `--loop asyncio:SelectorEventLoop`. psycopg cannot use the default
 Windows event loop, so without it every database request fails and `/ready` returns 503.
 
+The control plane worker marks actions whose agent died as `OUTCOME_UNKNOWN`. Compose
+starts it; outside Docker, run it next to the API:
+
+```bash
+uv run python -m app.workers
+```
+
 ## First API key
 
 Each command prints the ID or key that the next one needs:
