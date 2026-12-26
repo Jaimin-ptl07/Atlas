@@ -17,7 +17,7 @@ from atlas.reconciliation import ProviderLookup, look_up_next
 
 T = TypeVar("T")
 
-_RETRIED_STATUSES = frozenset({502, 503, 504})
+_RETRIED_STATUSES = frozenset({429, 502, 503, 504})
 _ERRORS_BY_STATUS = {
     400: errors.InvalidRequestError,
     401: errors.AuthenticationError,

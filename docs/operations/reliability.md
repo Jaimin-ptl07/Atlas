@@ -49,42 +49,40 @@ outcomes are reported, and workers competing for events. Each has exactly one wi
 Every change waits until PostgreSQL has written it to disk, so the disk usually decides the
 latency. The report includes the time of one commit for that reason.
 
-Measured on 27 December 2026 on a developer's laptop that was also in use, in Docker, with the
-database **in memory**. This shows the cost of Atlas itself:
+Measured on 27 December 2026 on a GitHub Actions runner, a small shared virtual machine:
 
-Linux x86_64, 8 logical processors, Python 3.13.18, PostgreSQL 17.11. 2 API processes, 1 worker, and the callers share this machine.
+Linux x86_64, 4 logical processors, Python 3.13.7, PostgreSQL 17.12. 2 API processes, 1 worker, and the callers share this machine.
 
 Each caller sends its next request as soon as the last one is answered.
 
 | Milliseconds | Samples | p50 | p95 | p99 | p95 target |
 |---|---|---|---|---|---|
-| All SDK calls for one action, 1 caller | 75 | 64.6 | 124.2 | 148.7 | 100 |
-| One database commit, for comparison | 50 | 0.1 | 0.2 | 0.2 |  |
-| Notice an expired lease (sweep every 1 s) | 5 | 974.1 | 1013.7 | 1013.7 |  |
-| 4 callers: register, including policy | 311 | 45.3 | 65.9 | 108.9 | 150 |
-| 4 callers: claim | 311 | 41.5 | 60.0 | 97.6 | 150 |
-| 4 callers: report | 311 | 37.6 | 56.1 | 75.3 | 150 |
-| 4 callers: wait for a pooled connection | 933 | 0.0 | 0.0 | 0.0 |  |
-| 4 callers: 93 requests per second | | | | | |
-| 16 callers: register, including policy | 270 | 205.0 | 434.8 | 498.4 | 150 |
-| 16 callers: claim | 270 | 197.3 | 265.3 | 323.6 | 150 |
-| 16 callers: report | 270 | 187.4 | 242.3 | 344.7 | 150 |
-| 16 callers: wait for a pooled connection | 810 | 0.0 | 0.0 | 62.6 |  |
-| 16 callers: 81 requests per second | | | | | |
+| All SDK calls for one action, 1 caller | 112 | 33.2 | 99.3 | 260.7 | 100 |
+| One database commit, for comparison | 50 | 0.2 | 0.3 | 59.7 |  |
+| Notice an expired lease (sweep every 1 s) | 5 | 987.0 | 988.5 | 988.5 |  |
+| 4 callers: register, including policy | 541 | 20.9 | 59.5 | 153.2 | 150 |
+| 4 callers: claim | 541 | 19.1 | 67.0 | 132.5 | 150 |
+| 4 callers: report | 541 | 18.1 | 47.5 | 137.2 | 150 |
+| 4 callers: wait for a pooled connection | 1623 | 0.0 | 0.0 | 0.0 |  |
+| 4 callers: 162 requests per second | | | | | |
+| 16 callers: register, including policy | 408 | 109.6 | 325.0 | 387.4 | 150 |
+| 16 callers: claim | 408 | 109.8 | 301.7 | 404.9 | 150 |
+| 16 callers: report | 408 | 99.6 | 230.6 | 342.2 | 150 |
+| 16 callers: wait for a pooled connection | 1224 | 0.0 | 30.1 | 39.1 |  |
+| 16 callers: 122 requests per second | | | | | |
 
-- Policy: 13 microseconds to evaluate (p95).
-- Outbox: 203 events per second to a local receiver, including the worker's start.
-- Database: at most 17 connections; 0 of 378 samples saw a session waiting for a lock.
+- Policy: 6 microseconds to evaluate (p95).
+- Outbox: 426 events per second to a local receiver, including the worker's start.
+- Database: at most 17 connections; 0 of 381 samples saw a session waiting for a lock.
 - Duplicate actions: 0. Every invariant held.
 
 What this says:
 
-- With 4 callers, every operation is well under the target of 150 ms. Sixteen callers use all
-  of this machine's processors, so requests queue and miss it. Add API processes on more
-  processors to go further; the database was not the limit.
-- The SDK target of 100 ms is borderline here: another run had a p95 of 77 ms.
-- With the database on this laptop's Docker disk, where one flush takes 44 ms and sometimes
-  over 500 ms, no target is met. Use a disk with fast flushes, and check yours with
-  `pg_test_fsync`.
+- With 4 callers, every operation is well under its target of 150 ms, and the calls that the
+  SDK makes for one action just meet theirs of 100 ms.
+- Sixteen callers use all processors of this machine, so requests queue and miss the target.
+  Add API processes on more processors to go further; the database was not the limit.
+- The disk matters more than Atlas. On a laptop whose Docker disk needs 44 ms for a flush, and
+  sometimes over 500 ms, no target was met. Check yours with `pg_test_fsync`.
 
 These numbers are for comparison between versions. They do not predict your hardware.

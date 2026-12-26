@@ -1,31 +1,107 @@
+# Atlas in production. Read docs/operations/deployment.md first.
+# With your own PostgreSQL:  docker compose -f compose.prod.yaml up -d
+# With the bundled one:      docker compose -f compose.prod.yaml -f compose.prod.db.yaml up -d
+name: atlas-prod
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+x-atlas: &atlas
+  <<: *service
+  image: atlas-server:${ATLAS_VERSION:-local}
+  environment: &atlas-environment
+    ATLAS_ENVIRONMENT: production
+  secrets: [atlas_database_url]
+
 services:
+  # Upgrades the database, then ends. The others wait for it.
+  migrate:
+    <<: *atlas
+    build: { context: ./server, target: production } # the others use the same image
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    mem_limit: 512m
 
   server:
-    build:
-      context: ./server
-      dockerfile: Dockerfile
-      target: production
-
-    ports:
-      - "8000:8000"
-
+    <<: *atlas
     environment:
-      ATLAS_ENVIRONMENT: production
-      ATLAS_DATABASE_URL: ${ATLAS_DATABASE_URL:?set ATLAS_DATABASE_URL for production}
-
-    restart: unless-stopped
+      <<: *atlas-environment
+      ATLAS_METRICS_ENABLED: "true"
+    mem_limit: 768m # each password check takes 32 MB
+    cpus: 2
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/ready', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    depends_on: { migrate: { condition: service_completed_successfully } }
 
   # Required: without it, an action whose agent died stays EXECUTING.
-  control-worker:
-    build:
-      context: ./server
-      dockerfile: Dockerfile
-      target: production
-
+  worker:
+    <<: *atlas
     command: ["python", "-m", "app.workers"]
-
     environment:
-      ATLAS_ENVIRONMENT: production
-      ATLAS_DATABASE_URL: ${ATLAS_DATABASE_URL:?set ATLAS_DATABASE_URL for production}
+      <<: *atlas-environment
+      ATLAS_POOL_SIZE: 3
+      ATLAS_MAX_OVERFLOW: 2
+    mem_limit: 384m
+    cpus: 1
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.workers.health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    depends_on: { migrate: { condition: service_completed_successfully } }
 
-    restart: unless-stopped
+  console:
+    <<: *service
+    image: atlas-console:${ATLAS_VERSION:-local}
+    build: ./client
+    environment: { ATLAS_API_URL: "http://server:8000" }
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/sign-in"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+  proxy:
+    <<: *service
+    image: caddy:2.11.9-alpine
+    cap_add: ["NET_BIND_SERVICE"]
+    environment:
+      ATLAS_DOMAIN: ${ATLAS_DOMAIN:?set ATLAS_DOMAIN to the name that people will use}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxy_config:/config
+    mem_limit: 256m
+    depends_on:
+      server: { condition: service_healthy }
+      console: { condition: service_healthy }
+
+volumes:
+  certificates:
+  proxy_config:
+
+secrets:
+  atlas_database_url:
+    file: ./secrets/atlas_database_url

@@ -21,6 +21,7 @@ what happened. It needs only Docker.
 - [Open design questions](docs/product/open-design-questions.md)
 - [Action lifecycle](docs/architecture/action-lifecycle.md), [input fingerprint](docs/architecture/input-fingerprint.md), [policies](docs/architecture/policies.md),
 [reconciliation](docs/architecture/reconciliation.md), [data model](docs/architecture/data-model.md), and [API](docs/api/action-api.md)
+- [Running it in production](docs/operations/deployment.md) and the [threat model](docs/security/threat-model.md)
 - [Reliability and performance](docs/operations/reliability.md)
 - [Repository structure](docs/architecture/repository-structure.md)
 - [Glossary](CONTEXT.md) and [decisions](docs/adr/)

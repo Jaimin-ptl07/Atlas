@@ -1,0 +1,38 @@
+# Prometheus alerting rules. Scrape http://server:8000/metrics from inside the network.
+groups:
+  - name: atlas
+    rules:
+      - alert: AtlasWorkerStopped
+        expr: max(atlas_lease_overdue_seconds) > 60 or max(atlas_delivery_overdue_seconds) > 300
+        for: 1m
+        annotations:
+          summary: The worker is not doing its work. Actions of dead agents stay EXECUTING.
+      - alert: AtlasNobodyLooksUpOutcomes
+        expr: max(atlas_lookup_overdue_seconds) > 300
+        annotations:
+          summary: No application is running lookups, so unknown outcomes stay unknown.
+      - alert: AtlasOutcomeNeedsAPerson
+        expr: max(atlas_open_actions{state="MANUAL_REVIEW"}) > 0
+        for: 15m
+        annotations:
+          summary: An operator has to find out what happened. See Exceptions in the console.
+      - alert: AtlasOutcomeUnknownForLong
+        expr: max(atlas_open_action_oldest_seconds{state="OUTCOME_UNKNOWN"}) > 3600
+        annotations:
+          summary: An outcome has been unknown for an hour.
+      - alert: AtlasWebhookGaveUp
+        expr: max(atlas_failed_deliveries) > 0
+        annotations:
+          summary: A webhook receiver missed events. Send them again under Exceptions.
+      - alert: AtlasErrors
+        expr: >
+          sum(rate(atlas_http_request_seconds_count{status=~"5.."}[5m]))
+          > 0.01 * sum(rate(atlas_http_request_seconds_count[5m]))
+        for: 5m
+        annotations:
+          summary: More than 1% of API requests fail.
+      - alert: AtlasUnreachable
+        expr: up{job="atlas"} == 0
+        for: 2m
+        annotations:
+          summary: The API does not answer, so agents cannot start protected actions.

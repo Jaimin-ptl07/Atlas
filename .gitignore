@@ -24,3 +24,7 @@ server/experiments/results/
 
 # Local live-Azure smoke fixture (never commit real invoices)
 server/tests/fixtures/live_sample.pdf
+
+# Production secrets and database backups
+/secrets/
+/backups/

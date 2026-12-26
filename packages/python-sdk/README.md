@@ -72,7 +72,7 @@ A runnable example is in [`examples/run_action.py`](../../examples/run_action.py
   a call returns the existing action; changing its content raises
   `OperationKeyConflictError`.
 - **Input**: JSON values without fractional numbers. Send `"20.50"` or whole cents.
-- **Retries**: connection errors, timeouts, and 502, 503, and 504 are retried twice by
+- **Retries**: connection errors, timeouts, and 429, 502, 503, and 504 are retried twice by
   default. That is safe because Atlas recognises a repeated registration, claim, or report.
 - **Tracing**: every call sends an `X-Request-ID`, which errors include and Atlas records
   on the action's first event. With `atlas-sdk[otel]`, the current OpenTelemetry trace is

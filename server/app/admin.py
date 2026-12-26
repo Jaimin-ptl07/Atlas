@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,15 @@ from app.modules.notifications import Webhook
 from app.modules.policies.evaluator import Rules
 from app.modules.policies.models import Policy, PolicyVersion
 from app.shared.auth.credentials import generate_api_key
-from app.shared.auth.models import Agent, ApiKey, Project, ProjectMember, Tenant, User
+from app.shared.auth.models import (
+    Agent,
+    ApiKey,
+    Project,
+    ProjectMember,
+    Tenant,
+    User,
+    UserSession,
+)
 from app.shared.auth.passwords import hash_password
 from app.shared.auth.principal import Role
 from app.shared.auth.sessions import normalize_email
@@ -111,6 +119,48 @@ def set_role(session: Session, project_id: uuid.UUID, user_id: uuid.UUID, role: 
     )
     session.flush()
     return f"{user.email} is {role} of {project.name}"
+
+
+def remove_role(session: Session, project_id: uuid.UUID, user_id: uuid.UUID) -> str:
+    member = session.get(ProjectMember, (project_id, user_id))
+    if member is None:
+        raise SystemExit("This user has no role in this project.")
+    session.delete(member)
+    session.flush()
+    return f"Removed {user_id}"
+
+
+def reset_password(session: Session, user_id: uuid.UUID) -> str:
+    """Return a new generated password. Ends the person's sessions."""
+    user = _user(session, user_id)
+    password = secrets.token_urlsafe(18)
+    user.password_hash = hash_password(password)
+    _end_sessions(session, user_id)
+    return password
+
+
+def disable_user(session: Session, user_id: uuid.UUID) -> str:
+    """The person can no longer sign in. Their past decisions stay."""
+    user = _user(session, user_id)
+    user.disabled_at = user.disabled_at or func.now()
+    _end_sessions(session, user_id)
+    return f"Disabled {user_id}"
+
+
+def _user(session: Session, user_id: uuid.UUID) -> User:
+    user = session.get(User, user_id)
+    if user is None:
+        raise SystemExit("No such user.")
+    return user
+
+
+def _end_sessions(session: Session, user_id: uuid.UUID) -> None:
+    session.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=func.now())
+    )
+    session.flush()
 
 
 def set_policy(
@@ -214,6 +264,15 @@ def main(argv: list[str] | None = None) -> None:
     role.add_argument("user_id", type=uuid.UUID)
     role.add_argument("role", type=Role, choices=list(Role))
     role.set_defaults(function=set_role)
+    unrole = commands.add_parser("remove-role")
+    unrole.add_argument("project_id", type=uuid.UUID)
+    unrole.add_argument("user_id", type=uuid.UUID)
+    unrole.set_defaults(function=remove_role)
+    for command, function in (("reset-password", reset_password), ("disable-user", disable_user)):
+        sub = commands.add_parser(command)
+        sub.add_argument("user_id", type=uuid.UUID)
+        sub.set_defaults(function=function)
+
     policy = commands.add_parser("set-policy")
     policy.add_argument("project_id", type=uuid.UUID)
     policy.add_argument("action_name", type=_name)

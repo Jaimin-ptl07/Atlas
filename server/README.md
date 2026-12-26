@@ -57,7 +57,8 @@ uv run python -m app.admin create-user <tenant id> sam@example.com
 uv run python -m app.admin set-role <project id> <user id> operator
 ```
 
-`create-user` prints the user ID and a generated password, once.
+`create-user` prints the user ID and a generated password, once. `remove-role`,
+`reset-password`, and `disable-user` undo it.
 
 To send every action event to a URL of yours, run
 `uv run python -m app.admin create-webhook <project id> <url>`. It prints the webhook ID and
@@ -100,9 +101,8 @@ Settings come from `ATLAS_*` environment variables or `.env`; see `.env.example`
 
 - Development: defaults point at the local Compose services.
 - Tests: same server, separate `atlas_test` database.
-- Production: `ATLAS_ENVIRONMENT=production` requires an explicit
-  `ATLAS_DATABASE_URL`. Migrate before starting a new version: run
-  `alembic upgrade head` in the production image.
+- Production: `ATLAS_ENVIRONMENT=production` requires an explicit `ATLAS_DATABASE_URL`. See
+  `../docs/operations/deployment.md`, which also lists the settings.
 
 ## Migrations
 

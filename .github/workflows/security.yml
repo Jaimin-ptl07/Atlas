@@ -1,0 +1,40 @@
+name: Known vulnerabilities
+
+# Separate from CI: it can fail without a change here, when a vulnerability is published.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  pull_request:
+    paths: ["**/uv.lock", "**/package-lock.json", "**/Dockerfile", ".github/workflows/security.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.8.17" # keep equal to server/Dockerfile
+  GRYPE: anchore/grype:v0.124.0
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Python packages
+        run: |
+          for project in server packages/python-sdk examples/customer-support-agent; do
+            uv export --quiet --locked --no-emit-local --project "$project" --output-file /tmp/requirements.txt
+            uvx pip-audit --disable-pip --requirement /tmp/requirements.txt
+          done
+      - name: Production images (fixable, high or critical)
+        run: |
+          docker build --quiet --target production --tag atlas-server:scan server
+          docker build --quiet --tag atlas-console:scan client
+          for image in atlas-server:scan atlas-console:scan; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE" \
+              "docker:$image" --only-fixed --fail-on high
+          done

@@ -27,6 +27,7 @@ services:
     <<: *atlas
     build: { context: ../../server, target: production }
     command: ["sh", "/setup.sh"]
+    user: root # to write to the new volume
     volumes:
       - setup:/setup
       - ./setup.sh:/setup.sh:ro

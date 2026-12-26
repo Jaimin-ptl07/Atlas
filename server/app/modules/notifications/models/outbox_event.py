@@ -74,5 +74,6 @@ class OutboxEvent(Base):
         Index(
             "ix_outbox_events_due", "next_try_at", postgresql_where=text("status = 'PENDING'")
         ),
+        Index("ix_outbox_events_failed", "created_at", postgresql_where=text("status = 'FAILED'")),
         Index("ix_outbox_events_created", "tenant_id", "project_id", "created_at", "id"),
     )
