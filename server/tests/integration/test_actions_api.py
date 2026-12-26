@@ -33,8 +33,10 @@ async def count(session, model):
 
 async def test_register_creates_action_and_first_event(api, new_project):
     project = await new_project()
-    created = await api.post("/actions", json=body(), headers=project["headers"])
+    headers = project["headers"] | {"X-Request-ID": "req-1"}
+    created = await api.post("/actions", json=body(), headers=headers)
     assert created.status_code == 201
+    assert created.headers["x-request-id"] == "req-1"
     action = created.json()
     assert (action["state"], action["version"]) == ("REQUESTED", 1)
     assert action["agent_id"] == project["agent_id"]
@@ -52,7 +54,7 @@ async def test_register_creates_action_and_first_event(api, new_project):
         "from_state": None,
         "to_state": "REQUESTED",
         "actor": {"type": "agent", "id": project["agent_id"]},
-        "data": {"api_key_id": str(project["key_id"])},
+        "data": {"api_key_id": str(project["key_id"]), "request_id": "req-1"},
     }
 
 

@@ -11,6 +11,7 @@ from app.legacy.documents.routes.jobs import router as jobs_router
 from app.shared.config import get_settings
 from app.shared.database.session import dispose_async_engine
 from app.shared.errors import install_error_handlers
+from app.shared.observability import RequestIDMiddleware
 
 
 @asynccontextmanager
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(RequestIDMiddleware)
     install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(v1_router)

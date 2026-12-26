@@ -5,6 +5,9 @@ Registration and reads work. Claims, heartbeats, and outcomes come in week 5. Th
 Send `Authorization: Bearer <API key>`. The key decides the tenant and project; requests
 never name them. Create keys with `python -m app.admin` ([server README](../../server/README.md)).
 
+Send `X-Request-ID` (up to 64 letters, digits, `.`, `_`, or `-`) to correlate logs. Atlas
+returns it, or a new one, and records it on the action's first event.
+
 ## Errors
 
 ```json

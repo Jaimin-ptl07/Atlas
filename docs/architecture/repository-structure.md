@@ -14,14 +14,15 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
 | `server/app/shared/auth/` | Ownership tables, API keys, and the `Principal` that scopes every query | Working |
 | `server/app/shared/errors` | `/api/v1` error envelope | Working |
-| `server/app/shared/security`, `observability`, `clock` | Cross-cutting code | Empty packages |
+| `server/app/shared/observability` | Request IDs | Working |
+| `server/app/shared/security`, `clock` | Cross-cutting code | Empty packages |
 | `server/app/workers/` | Control plane workers | Empty package |
 | `server/app/legacy/documents/` | Frozen M4 pipeline | Working, frozen |
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
-| `packages/python-sdk/` | `atlas-sdk`, imported as `atlas` | Installable placeholder |
+| `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, typed errors | Cannot run actions yet |
 | `client/` | Next.js console | Unmodified starter app |
 | `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
-| `examples/` | Reference applications | None yet |
+| `examples/` | `register_action.py`; reference application later | Working |
 
 ## Rules
 

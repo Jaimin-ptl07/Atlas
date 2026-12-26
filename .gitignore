@@ -13,7 +13,10 @@ Desktop.ini
 .env.*
 !.env.example
 
-# Python caches at repo root
+# Python
+__pycache__/
+.venv/
+dist/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
