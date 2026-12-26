@@ -1,15 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ActionButton } from "@/components/action-button";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { InputTable } from "@/components/input-table";
 import { Line } from "@/components/line";
+import { LookupStatus } from "@/components/lookup-status";
+import { ResolveForm } from "@/components/resolve-form";
 import { StateBadge } from "@/components/state-badge";
 import { Time } from "@/components/time";
+import { lookUpNow } from "@/lib/actions";
 import { getDirectory, hasRole, read } from "@/lib/api";
 import { actorName, eventTitle, utcTime } from "@/lib/format";
-import { STATES } from "@/lib/states";
-import type { ActionDetail, ActionEvent, Approval, Attempt, Page } from "@/lib/types";
+import { STATES, UNSETTLED } from "@/lib/states";
+import type {
+  ActionDetail,
+  ActionEvent,
+  Approval,
+  Attempt,
+  Page,
+  Receipt,
+  UnsettledAction,
+} from "@/lib/types";
 
 export const metadata: Metadata = { title: "Action" };
 
@@ -18,25 +30,36 @@ function eventFacts(event: ActionEvent): string[] {
   const facts = [];
   if (data.policy_version) facts.push(`Policy version ${data.policy_version}`);
   if (data.attempt_number) facts.push(`Attempt ${data.attempt_number}`);
+  if (data.lookup_number) facts.push(`Lookup ${data.lookup_number}`);
   if (data.outcome) facts.push(`Outcome: ${String(data.outcome).replace("_", " ")}`);
   if (data.provider_reference) facts.push(`Provider reference ${data.provider_reference}`);
   if (data.reason) facts.push(String(data.reason));
+  if (data.evidence) facts.push(`Evidence: ${data.evidence}`);
+  if (data.possible_duplicate) facts.push("It may have happened twice.");
   return facts;
 }
 
 const OUTCOMES = { applied: "Applied", not_applied: "Not applied", unknown: "Unknown" };
+const SOURCES = {
+  report: "Reported by the agent's process",
+  lookup: "Looked up at the provider",
+  operator: "Recorded by an operator",
+};
 
 export default async function ActionPage({ params }: PageProps<"/actions/[id]">) {
   const id = encodeURIComponent((await params).id);
-  const [action, events, attempts, approvals, directory, isOperator] = await Promise.all([
+  const [action, events, attempts, approvals, receipts, { lookup }, directory, isOperator] = await Promise.all([
     read<ActionDetail>(`/actions/${id}`),
     read<{ items: ActionEvent[] }>(`/actions/${id}/events`),
     read<{ items: Attempt[] }>(`/actions/${id}/attempts`),
     read<Page<Approval>>(`/approvals?action_id=${id}`),
+    read<{ items: Receipt[] }>(`/actions/${id}/receipts`),
+    read<UnsettledAction>(`/actions/${id}/reconciliation`),
     getDirectory(),
     hasRole("operator"),
   ]);
   const agent = directory.agents.find((item) => item.id === action.agent_id)?.name;
+  const isUnsettled = UNSETTLED.includes(action.state);
   const latestApproval = approvals.items[0];
   const pending = latestApproval?.status === "PENDING" ? latestApproval : undefined;
   const reviewer = (approval: Approval) =>
@@ -60,6 +83,16 @@ export default async function ActionPage({ params }: PageProps<"/actions/[id]">)
         <div className="border-t border-rule pt-4">
           {action.state_reason && <p className="font-semibold">{action.state_reason}</p>}
           <p className="max-w-prose">{STATES[action.state].next}</p>
+          {isUnsettled && (
+            <p className="mt-2 max-w-prose">
+              <LookupStatus state={action.state} lookup={lookup} />
+            </p>
+          )}
+          {isUnsettled && isOperator && lookup?.status === "PENDING" && (
+            <div className="mt-4">
+              <ActionButton action={lookUpNow.bind(null, action.id)}>Look up now</ActionButton>
+            </div>
+          )}
           {pending && isOperator && (
             <Link href={`/approvals/${pending.id}`} className="button button-solid mt-4">
               Review the request
@@ -67,6 +100,37 @@ export default async function ActionPage({ params }: PageProps<"/actions/[id]">)
           )}
         </div>
       </section>
+
+      {isUnsettled && isOperator && (
+        <section className="panel p-5">
+          <h2 className="mb-3">Settle it by hand</h2>
+          <ResolveForm actionId={action.id} />
+        </section>
+      )}
+
+      {receipts.items.length > 0 && (
+        <section>
+          <h2>Evidence</h2>
+          <ul className="mt-2 divide-y divide-rule border-y border-rule">
+            {receipts.items.map((receipt) => (
+              <li key={receipt.id} className="grid gap-x-6 py-3 sm:grid-cols-[15rem_minmax(0,1fr)]">
+                <span className="text-quiet">
+                  {SOURCES[receipt.source]}, <Time at={receipt.created_at} />
+                </span>
+                <span className="break-words">
+                  <strong>{OUTCOMES[receipt.effect]}.</strong>{" "}
+                  {receipt.provider_reference && (
+                    <>
+                      Provider reference <span className="data">{receipt.provider_reference}</span>
+                    </>
+                  )}
+                  {receipt.detail}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid gap-10 lg:grid-cols-2">
         <section>

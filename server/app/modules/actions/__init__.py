@@ -20,9 +20,9 @@ from app.modules.actions.domain.state_machine import (
     IllegalTransitionError,
     ensure_transition,
 )
-from app.modules.actions.models import Action
+from app.modules.actions.models import Action, provider_idempotency_key
 from app.modules.actions.repository import count_actions, get_actions
-from app.modules.actions.schemas import ActionDetail
+from app.modules.actions.schemas import ActionDetail, ActionSummary
 from app.modules.actions.service import ActionNotFoundError, ActionService
 from app.modules.actions.transitions import lock_action, transition_action
 
@@ -33,6 +33,7 @@ __all__ = [
     "ActionNotFoundError",
     "ActionService",
     "ActionState",
+    "ActionSummary",
     "ApprovalClosedError",
     "ApprovalNotFoundError",
     "ApprovalSupersededError",
@@ -45,6 +46,7 @@ __all__ = [
     "ensure_transition",
     "get_actions",
     "lock_action",
+    "provider_idempotency_key",
     "refresh_authorization",
     "router",
     "transition_action",

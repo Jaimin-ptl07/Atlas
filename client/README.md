@@ -1,7 +1,7 @@
 # Atlas console
 
 The web console for people who approve and investigate actions: overview, actions with
-their history, and approvals. Resolving unknown outcomes arrives in week 8.
+their history, approvals, and exceptions.
 
 ```bash
 npm install

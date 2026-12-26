@@ -17,6 +17,7 @@ from atlas.errors import (
     AtlasUnavailableError,
     AuthenticationError,
     InvalidRequestError,
+    InvalidSignatureError,
     LeaseLostError,
     NotFoundError,
     OperationKeyConflictError,
@@ -26,6 +27,8 @@ from atlas.errors import (
 )
 from atlas.execution import Attempt
 from atlas.models import Action, ActionEvent, ActionPage, ActionState, Agent, Resource
+from atlas.reconciliation import ProviderLookup
+from atlas.webhooks import verify_webhook
 
 __version__ = version("atlas-sdk")
 
@@ -50,11 +53,14 @@ __all__ = [
     "Attempt",
     "AuthenticationError",
     "InvalidRequestError",
+    "InvalidSignatureError",
     "LeaseLostError",
     "NotFoundError",
     "OperationKeyConflictError",
     "OutcomeNotRecordedError",
     "OutcomeNotReportedError",
     "OutcomeUnresolvedError",
+    "ProviderLookup",
     "Resource",
+    "verify_webhook",
 ]

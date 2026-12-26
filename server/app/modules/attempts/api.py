@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.actions import ActionNotFoundError
+from app.modules.actions import ActionNotFoundError, provider_idempotency_key
 from app.modules.attempts.schemas import (
     AppliedReport,
     AttemptList,
@@ -92,8 +92,7 @@ async def claim_action(
         fencing_token=claim.attempt.number,
         lease_expires_at=claim.attempt.lease_expires_at,
         lease_seconds=claim.lease_seconds,
-        # From the action, not the attempt: every retry must send the same one.
-        idempotency_key=f"atlas-{action_id}",
+        idempotency_key=provider_idempotency_key(action_id),
     )
 
 

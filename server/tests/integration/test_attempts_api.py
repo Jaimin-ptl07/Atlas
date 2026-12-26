@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.modules.attempts import expire_leases
-from app.workers.loop import run_worker
+from app.workers.loop import Job, run_worker
 
 APPLIED = {"outcome": "applied", "receipt": {"provider_reference": "re_1"}}
 NOT_APPLIED = {"outcome": "not_applied", "retriable": True, "reason": "declined"}
@@ -231,22 +231,49 @@ async def test_report_and_expiry_racing_leave_one_result(flow):
     claim = (await flow.claim()).json()
     await flow.run_out_lease()
     reported, _ = await asyncio.gather(flow.report(claim, APPLIED), expire_leases(flow.sessions))
-    expected = {200: "SUCCEEDED", 202: "OUTCOME_UNKNOWN"}[reported.status_code]
-    assert await flow.state() == expected
+    assert reported.status_code == 200
+    assert await flow.state() == "SUCCEEDED"
 
 
-async def test_late_report_is_evidence_only(flow):
+@pytest.mark.parametrize("lookup_running", [False, True])
+@pytest.mark.parametrize(
+    ("report", "state"),
+    [(APPLIED, "SUCCEEDED"), (NOT_APPLIED, "NOT_APPLIED"), (FAILED, "NOT_APPLIED")],
+)
+async def test_late_report_settles_an_unknown_outcome(flow, report, state, lookup_running):
     claim = (await flow.claim()).json()
     await flow.expire()
+    if lookup_running:
+        await flow.sql("UPDATE reconciliation_requests SET next_lookup_at = now()")
+        body = {"action_names": ["payments.refund"]}
+        await flow.api.post("/reconciliation/lookups", json=body, headers=flow.headers)
+        assert await flow.state() == "RECONCILING"
     for _ in range(2):
-        late = await flow.report(claim, APPLIED)
-        assert late.status_code == 202
-        assert late.json()["state"] == "OUTCOME_UNKNOWN"
-    events = await flow.events()
-    assert [e["type"] for e in events][-2:] == ["attempt.lease_expired", "attempt.reported_late"]
-    assert events[-1]["to_state"] is None
-    [attempt] = (await flow.get("/attempts"))["items"]
-    assert (attempt["status"], attempt["provider_reference"]) == ("EXPIRED", "re_1")
+        late = await flow.report(claim, report)
+        assert (late.status_code, late.json()["state"]) == (200, state)
+    types = [event["type"] for event in await flow.events()]
+    assert types[-2:] == ["attempt.reported_late", "reconciliation.resolved"]
+    [receipt] = (await flow.get("/receipts"))["items"]
+    assert (receipt["source"], receipt["attempt_id"]) == ("report", claim["attempt_id"])
+
+
+async def test_late_unknown_report_settles_nothing(flow):
+    claim = (await flow.claim()).json()
+    await flow.expire()
+    late = await flow.report(claim, UNKNOWN)
+    assert (late.status_code, late.json()["state"]) == (202, "OUTCOME_UNKNOWN")
+    assert (await flow.get("/receipts"))["items"] == []
+
+
+async def test_late_report_of_an_older_attempt_does_not_settle_the_newer_one(flow):
+    stale = (await flow.claim()).json()
+    await flow.expire()
+    await flow.set_state("AUTHORIZED")
+    await flow.claim()
+    await flow.expire()
+    late = await flow.report(stale, APPLIED)
+    assert (late.status_code, late.json()["state"]) == (202, "OUTCOME_UNKNOWN")
+    assert len((await flow.get("/receipts"))["items"]) == 1
 
 
 @pytest.mark.parametrize("state", ["NOT_APPLIED", "AWAITING_APPROVAL", "AUTHORIZED"])
@@ -349,16 +376,21 @@ async def test_database_allows_one_active_attempt(flow):
     await flow.session.rollback()
 
 
-async def test_worker_loop_survives_errors_and_stops(flow, monkeypatch):
+async def test_worker_loop_survives_errors_and_stops():
     calls, stop = [], asyncio.Event()
 
-    async def sweep(_sessions):
+    async def sweep():
         calls.append(1)
         if len(calls) == 1:
             raise OSError("database is down")
+        if len(calls) == 2:
+            return 5  # there may be more, so no waiting
         stop.set()
         return 0
 
-    monkeypatch.setattr("app.workers.loop.expire_leases", sweep)
-    await asyncio.wait_for(run_worker(flow.sessions, stop, interval=0.01), 5)
-    assert len(calls) == 2
+    async def broken():
+        raise RuntimeError
+
+    jobs = [Job("Sweep", sweep, 0.01), Job("Broken", broken, 60)]
+    await asyncio.wait_for(run_worker(jobs, stop), 5)
+    assert len(calls) == 3

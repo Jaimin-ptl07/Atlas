@@ -21,6 +21,7 @@ from app.modules.actions import (
 from app.modules.attempts import repository
 from app.modules.attempts.models import ActionAttempt, AttemptStatus, Outcome
 from app.modules.audit import append_event
+from app.modules.reconciliation import Effect, ReceiptSource, record_receipt
 from app.shared.auth import Principal
 from app.shared.database.clock import database_time
 from app.shared.observability import current_request_id
@@ -29,6 +30,9 @@ from app.shared.observability import current_request_id
 _RETRY_COULD_START = frozenset(
     {ActionState.NOT_APPLIED, ActionState.AWAITING_APPROVAL, ActionState.AUTHORIZED}
 )
+
+
+_OUTCOME_OPEN = frozenset({ActionState.OUTCOME_UNKNOWN, ActionState.RECONCILING})
 
 
 class ActionNotClaimableError(Exception):
@@ -129,7 +133,8 @@ class AttemptService:
         """Record what the attempt says happened.
 
         Returns whether it decided the action's state. A report from an expired
-        attempt is kept as evidence and does not.
+        attempt decides only while the outcome is still unknown; otherwise it is
+        kept as evidence.
         """
         action = await self._lock(action_id)
         attempt = await self._attempt(action_id, attempt_id, fencing_token)
@@ -142,7 +147,7 @@ class AttemptService:
                 raise OutcomeConflictError
             return action, attempt.status == AttemptStatus.FINISHED
 
-        current = attempt.status == AttemptStatus.ACTIVE
+        decides = current = attempt.status == AttemptStatus.ACTIVE
         attempt.outcome = report.outcome
         attempt.provider_reference = report.provider_reference
         attempt.retriable = report.retriable
@@ -151,10 +156,14 @@ class AttemptService:
         if current:
             attempt.status = AttemptStatus.FINISHED
             await self._decide(action, attempt)
+        elif action.state in _OUTCOME_OPEN and attempt.outcome != Outcome.UNKNOWN:
+            decides = await self._settle_late(action, attempt)
         else:
             await self._keep_as_evidence(action, attempt)
+        if attempt.outcome != Outcome.UNKNOWN:
+            await self._record_receipt(action, attempt)
         await self._session.commit()
-        return action, current
+        return action, decides
 
     async def list(self, action_id: uuid.UUID) -> Sequence[ActionAttempt]:
         await ActionService(self._session, self._principal).get(action_id)
@@ -178,6 +187,43 @@ class AttemptService:
                 action, attempt, ActionState.MANUAL_REVIEW, "action.review_required", extra
             )
 
+    async def _settle_late(self, action: Action, attempt: ActionAttempt) -> bool:
+        """The process whose lease expired knows what happened after all."""
+        applied = attempt.outcome == Outcome.APPLIED
+        if attempt.number != await repository.last_number(self._session, action.id):
+            # A later attempt's outcome is unknown too, so this one cannot settle it.
+            await self._keep_as_evidence(action, attempt)
+            return False
+        if action.state == ActionState.OUTCOME_UNKNOWN:
+            await self._transition(
+                action, attempt, ActionState.RECONCILING, "attempt.reported_late"
+            )
+        else:
+            await self._append(action, attempt, "attempt.reported_late")
+        duplicate = await repository.another_attempt_was_applied(self._session, attempt)
+        extra = {"possible_duplicate": True} if duplicate else {}
+        if applied:
+            target = ActionState.SUCCEEDED
+        else:
+            target = ActionState.MANUAL_REVIEW if duplicate else ActionState.NOT_APPLIED
+        await self._transition(action, attempt, target, "reconciliation.resolved", extra)
+        # So that repeating the report gets the same answer.
+        attempt.status = AttemptStatus.FINISHED
+        return True
+
+    async def _record_receipt(self, action: Action, attempt: ActionAttempt) -> None:
+        await record_receipt(
+            self._session,
+            tenant_id=action.tenant_id,
+            project_id=action.project_id,
+            action_id=action.id,
+            source=ReceiptSource.REPORT,
+            effect=Effect(attempt.outcome),
+            provider_reference=attempt.provider_reference,
+            detail=attempt.reason,
+            attempt_id=attempt.id,
+        )
+
     async def _keep_as_evidence(self, action: Action, attempt: ActionAttempt) -> None:
         applied = attempt.outcome == Outcome.APPLIED
         duplicate = applied and (
@@ -185,20 +231,29 @@ class AttemptService:
             or await repository.another_attempt_was_applied(self._session, attempt)
         )
         extra = {"possible_duplicate": True} if duplicate else {}
+        await self._append(action, attempt, "attempt.reported_late", extra)
+        if applied and action.state in _RETRY_COULD_START:
+            await self._transition(
+                action, attempt, ActionState.MANUAL_REVIEW, "action.review_required"
+            )
+
+    async def _append(
+        self,
+        action: Action,
+        attempt: ActionAttempt,
+        event_type: str,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
         await append_event(
             self._session,
             tenant_id=action.tenant_id,
             project_id=action.project_id,
             action_id=action.id,
-            event_type="attempt.reported_late",
+            event_type=event_type,
             actor_type="agent",
             actor_id=str(action.agent_id),
-            data=self._event_data(attempt) | extra,
+            data=self._event_data(attempt) | (extra or {}),
         )
-        if applied and action.state in _RETRY_COULD_START:
-            await self._transition(
-                action, attempt, ActionState.MANUAL_REVIEW, "action.review_required"
-            )
 
     async def _transition(
         self,

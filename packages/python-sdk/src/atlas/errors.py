@@ -125,3 +125,7 @@ class OutcomeNotRecordedError(AtlasError):
     def __init__(self, action: Action, reason: str) -> None:
         super().__init__(f"The outcome of action {action.id} is not final in Atlas: {reason}")
         self.action = action
+
+
+class InvalidSignatureError(AtlasError):
+    """A webhook request did not come from Atlas, or is an old copy."""

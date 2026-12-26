@@ -8,5 +8,7 @@ import app.modules.actions
 import app.modules.approvals
 import app.modules.attempts
 import app.modules.audit
+import app.modules.notifications
 import app.modules.policies
+import app.modules.reconciliation
 import app.shared.auth.models  # noqa: F401

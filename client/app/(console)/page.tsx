@@ -6,15 +6,13 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { StateBadge } from "@/components/state-badge";
 import { Time } from "@/components/time";
 import { getDirectory, read } from "@/lib/api";
-import { STATE_GROUPS } from "@/lib/states";
+import { STATE_GROUPS, unsettled } from "@/lib/states";
 import type { ActionSummary, Overview, Page } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Overview" };
 
 function headline(overview: Overview): string {
-  const count = (state: string) =>
-    overview.states.find((item) => item.state === state)?.count ?? 0;
-  const unsettled = count("OUTCOME_UNKNOWN") + count("RECONCILING") + count("MANUAL_REVIEW");
+  const open = unsettled(overview);
   const parts = [];
   if (overview.pending_approvals > 0) {
     parts.push(
@@ -23,8 +21,8 @@ function headline(overview: Overview): string {
         : `${overview.pending_approvals} approvals are waiting`,
     );
   }
-  if (unsettled > 0) {
-    parts.push(unsettled === 1 ? "1 outcome is unsettled" : `${unsettled} outcomes are unsettled`);
+  if (open > 0) {
+    parts.push(open === 1 ? "1 outcome is unsettled" : `${open} outcomes are unsettled`);
   }
   return parts.join(", and ") || "Nothing needs a person right now";
 }

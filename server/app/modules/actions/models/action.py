@@ -20,6 +20,11 @@ from app.modules.actions.domain.state_machine import ActionState
 from app.shared.database.base import Base
 
 
+def provider_idempotency_key(action_id: uuid.UUID) -> str:
+    """From the action, not the attempt: every retry must send the same one."""
+    return f"atlas-{action_id}"
+
+
 class Action(Base):
     """One logical business operation (ADR-0008). Attempts live elsewhere."""
 
@@ -58,6 +63,10 @@ class Action(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def idempotency_key(self) -> str:
+        return provider_idempotency_key(self.id)
 
     # Read updated_at back with the UPDATE: async sessions cannot load it lazily.
     __mapper_args__: ClassVar = {"eager_defaults": True}

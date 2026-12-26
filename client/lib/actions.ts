@@ -106,3 +106,45 @@ export async function decide(
   refresh();
   return {};
 }
+
+export interface FormState {
+  message?: string;
+}
+
+/** Send a request that may already have had its effect when the answer is lost. */
+async function send(path: string, body?: unknown): Promise<FormState> {
+  try {
+    await callAsPerson(path, { method: "POST", body });
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) return { message: error.message };
+    console.error(error);
+    return { message: "Atlas did not answer. Reload to see whether it was recorded." };
+  }
+  refresh();
+  return {};
+}
+
+export async function resolve(
+  actionId: string,
+  _: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const [outcome, reason, evidence] = ["outcome", "reason", "evidence"].map((name) =>
+    text(form, name),
+  );
+  if (!reason || !evidence) return { message: "Enter the evidence and a reason." };
+  if (!form.has("sure")) return { message: "Check the provider first, then confirm it." };
+  return send(`/actions/${encodeURIComponent(actionId)}/manual-resolution`, {
+    outcome,
+    reason,
+    evidence,
+  });
+}
+
+export async function lookUpNow(actionId: string): Promise<FormState> {
+  return send(`/actions/${encodeURIComponent(actionId)}/reconciliation`);
+}
+
+export async function retryDelivery(deliveryId: string): Promise<FormState> {
+  return send(`/deliveries/${encodeURIComponent(deliveryId)}/retry`);
+}

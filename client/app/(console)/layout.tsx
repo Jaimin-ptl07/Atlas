@@ -1,6 +1,7 @@
 import { NavLinks } from "@/components/nav-links";
 import { chooseProject, signOut } from "@/lib/actions";
 import { callAsPerson, getMe, getMembership } from "@/lib/api";
+import { unsettled } from "@/lib/states";
 import type { Overview } from "@/lib/types";
 
 export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
@@ -10,7 +11,11 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
     <>
       <header className="border-b border-rule bg-panel">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4">
-          {overview && <NavLinks pendingApprovals={overview.pending_approvals} />}
+          {overview && (
+            <NavLinks
+              waiting={{ "/approvals": overview.pending_approvals, "/exceptions": unsettled(overview) }}
+            />
+          )}
           <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
             {me.projects.length > 1 ? (
               <form action={chooseProject} className="flex gap-2">

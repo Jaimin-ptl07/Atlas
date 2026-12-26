@@ -28,6 +28,8 @@ returns it, or a new one, and records it on the action's first event.
 | 409 | `APPROVAL_CLOSED` | Already decided, expired, or withdrawn |
 | 409 | `APPROVAL_SUPERSEDED` | The policy changed; `details.approval_id` is the new request |
 | 409 | `POLICY_EXISTS`, `POLICY_VERSION_CONFLICT` | See [policies](#policies) |
+| 409 | `OUTCOME_NOT_IN_QUESTION` | The outcome is known, or no lookup is waiting |
+| 409 | `LOOKUP_NOT_CURRENT` | The outcome was settled, or another lookup took over |
 | 409 | `OUTCOME_CONFLICT` | This attempt already reported a different outcome |
 | 400, 422 | `INVALID_REQUEST` | Unreadable JSON, or fails the schema; unknown fields are rejected |
 | 422 | `INVALID_ACTION_INPUT` | No [canonical form](../architecture/input-fingerprint.md), a NUL character, or a `sensitive_fields` entry that matches nothing |
@@ -131,7 +133,8 @@ Count `lease_seconds` from before the request was sent; do not compare
 Both return the action's `state` and `version`:
 
 - `200`: the report decided the state. An identical repeat gets the same answer.
-- `202`: the lease had expired, so the report is only kept as evidence.
+- `202`: the lease had expired and the report settled nothing, so it is only kept as
+  evidence. While the outcome is still unknown, a late report does settle it, with `200`.
 
 `GET /api/v1/actions/{action_id}/attempts` lists attempts by number.
 
@@ -163,3 +166,29 @@ Both return the action's `state` and `version`:
   applications, and people.
 - `GET /api/v1/overview`: how many actions are in each state, when the longest unchanged
   one last changed, and how many approvals are waiting.
+
+## Reconciliation
+
+See [reconciliation](../architecture/reconciliation.md).
+
+- `GET /api/v1/reconciliation`: actions whose outcome is not known, oldest first, with the
+  progress of their lookups.
+- `GET /api/v1/actions/{action_id}/reconciliation` and `/receipts`.
+- `POST /api/v1/actions/{action_id}/manual-resolution` with `outcome` (`applied` or
+  `not_applied`), `reason`, and `evidence`. Operators only.
+- `POST /api/v1/actions/{action_id}/reconciliation` makes the next lookup due now. Operators
+  only.
+- `POST /api/v1/reconciliation/lookups` with `action_names`: returns the next due `lookup`,
+  or `null`. API keys only.
+- `POST /api/v1/reconciliation/lookups/{request_id}/answers` with `lookup_number` and one of:
+
+```json
+{"result": "found", "provider_reference": "re_1"}
+{"result": "not_found", "absence_proven_after_seconds": 120}
+{"result": "failed", "reason": "ReadTimeout"}
+```
+
+## Webhook deliveries
+
+- `GET /api/v1/deliveries?status=FAILED`
+- `POST /api/v1/deliveries/{delivery_id}/retry`: only failed ones. Operators only.

@@ -175,3 +175,42 @@ async def test_policy_denial(client):
     with pytest.raises(atlas.ActionDeniedError, match="not allowed"):
         await refund(client, wanted, provider)
     assert provider.refunds == {}
+
+
+async def settle(client, action_id, provider):
+    """Run due lookups until this action has an outcome."""
+    async with asyncio.timeout(30):
+        while (action := await client.get_action(action_id)).state in (
+            "OUTCOME_UNKNOWN",
+            "RECONCILING",
+        ):
+            if not await client.look_up_next({"payments.refund": provider}):
+                await asyncio.sleep(0.25)
+    return action
+
+
+async def test_lookup_settles_a_commit_then_timeout(client):
+    provider = FakeProvider()
+    provider.failure = "timeout_after"
+    wanted = request()
+    action_id = (await client.register_action(**wanted)).id
+    with pytest.raises(httpx.ReadTimeout):
+        await refund(client, wanted, provider)
+    assert (await settle(client, action_id, provider)).state == "SUCCEEDED"
+    with pytest.raises(atlas.ActionAlreadySucceededError):
+        await refund(client, wanted, provider)
+    assert len(provider.refunds) == 1
+
+
+async def test_lookup_that_proves_absence_allows_one_retry(client):
+    provider = FakeProvider()
+    provider.failure = "timeout_before"
+    wanted = request()
+    action_id = (await client.register_action(**wanted)).id
+    with pytest.raises(httpx.ReadTimeout):
+        await refund(client, wanted, provider)
+    assert (await settle(client, action_id, provider)).state == "NOT_APPLIED"
+    provider.failure = None
+    await refund(client, wanted, provider)
+    assert (await client.get_action(action_id)).state == "SUCCEEDED"
+    assert len(provider.refunds) == 1

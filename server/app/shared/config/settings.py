@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     # How often the control plane worker looks for expired leases.
     lease_sweep_seconds: float = Field(default=5.0, gt=0, le=300)
 
+    # How long an application has to answer one provider lookup.
+    lookup_lease_seconds: int = Field(default=60, ge=1, le=3600)
+    # After this many lookups without a conclusion, a person has to decide.
+    max_lookups: int = Field(default=8, ge=1, le=100)
+    # How often the worker looks for events to send to webhooks.
+    outbox_poll_seconds: float = Field(default=1.0, gt=0, le=300)
+
     # M4 — async pipeline. Postgres owns state; Redis is transport only.
     redis_url: str = "redis://localhost:6379/0"
     s3_endpoint: str = "http://localhost:8333"

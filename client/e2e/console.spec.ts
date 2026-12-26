@@ -120,7 +120,7 @@ test("someone else deciding first is explained", async ({ page, context }) => {
   await expect(refreshed.or(refused).first()).toBeVisible();
 });
 
-test("an unknown outcome offers no retry", async ({ page }) => {
+test("an operator settles an unknown outcome with evidence", async ({ page }) => {
   const action = await register(100);
   const attempt = await claim(action.id);
   await agent(`/actions/${action.id}/attempts/${attempt.attempt_id}/outcomes`, {
@@ -131,11 +131,26 @@ test("an unknown outcome offers no retry", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "OPERATOR");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("unsettled");
-  await page.getByRole("link", { name: "Outcome unknown" }).first().click();
-  await expect(page).toHaveURL(/state=OUTCOME_UNKNOWN/);
-  await page.goto(`/actions/${action.id}`);
+  await page.getByRole("link", { name: "Exceptions" }).click();
+  await page.locator(`a[href="/actions/${action.id}"]`).click();
+
   await expect(page.getByText("It may or may not have happened.")).toBeVisible();
   await expect(page.getByRole("button", { name: /retry|again/i })).toHaveCount(0);
+  await page.getByRole("button", { name: "Look up now" }).click();
+  await expect(page.getByText("Asked for a lookup")).toBeVisible();
+
+  await page.getByLabel("It happened").check();
+  await page.getByLabel("Evidence").fill("https://provider.example/re_7");
+  await page.getByLabel("Reason").fill("The refund is in the provider's dashboard.");
+  await page.getByRole("button", { name: "Record the outcome" }).click();
+  // The browser insists on the confirmation.
+  await expect(page.getByText("It happened, and it cannot run again.")).toHaveCount(0);
+  await page.getByLabel("I checked this at the provider").check();
+  await page.getByRole("button", { name: "Record the outcome" }).click();
+  await expect(page.getByText("It happened, and it cannot run again.")).toBeVisible();
+  await expect(page.getByText("Recorded by an operator")).toBeVisible();
+  await expect(page.getByText("Evidence: https://provider.example/re_7")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record the outcome" })).toHaveCount(0);
 });
 
 test("a developer can look but not decide", async ({ page }) => {
