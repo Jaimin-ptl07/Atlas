@@ -10,6 +10,8 @@ from app.shared.validation import Text
 
 ActionName = Annotated[Text, Field(min_length=1, max_length=200)]
 
+SearchText = Annotated[Text, Field(min_length=1, max_length=255)]
+
 
 class Resource(BaseModel):
     model_config = ConfigDict(extra="forbid")

@@ -15,6 +15,7 @@ from app.modules.actions.schemas import (
     ActionPage,
     ActionSummary,
     Actor,
+    SearchText,
 )
 from app.modules.actions.service import (
     ActionNotFoundError,
@@ -81,13 +82,18 @@ async def register_action(
 @router.get("")
 async def list_actions(
     service: ServiceDep,
-    state: ActionState | None = None,
+    state: Annotated[
+        list[ActionState] | None, Query(description="Repeat to match any")
+    ] = None,
     name: Annotated[ActionName | None, Query()] = None,
+    search: Annotated[
+        SearchText | None, Query(description="Start of an operation key or resource ID")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: str | None = None,
 ) -> ActionPage:
     actions, more = await service.list(
-        limit=limit, state=state, name=name, before=decode_cursor(cursor)
+        limit=limit, states=state or (), name=name, search=search, before=decode_cursor(cursor)
     )
     return ActionPage(
         items=[ActionSummary.of(action) for action in actions],

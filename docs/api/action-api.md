@@ -84,7 +84,8 @@ Registration evaluates the [policy](../architecture/policies.md), so the state i
 ## Read
 
 - `GET /api/v1/actions`: newest first. Filters: `state`, `name`. `limit` is 1 to 100,
-  default 50. Pass `next_cursor` back as `cursor`; `null` means the last page.
+  default 50. `search` matches the start of an operation key or resource ID. Repeat `state`
+  to match any of several. Pass `next_cursor` back as `cursor`; `null` means the last page.
 - `GET /api/v1/actions/{action_id}`: the fields above plus `input` as stored.
 - `GET /api/v1/actions/{action_id}/events`: ordered by `sequence`.
 - `GET /api/v1/agents`: ordered by name.
@@ -155,3 +156,10 @@ Both return the action's `state` and `version`:
   12 hours later.
 - `DELETE /api/v1/sessions/current` signs out.
 - `GET /api/v1/me` returns the person and their role in each project.
+
+## Project
+
+- `GET /api/v1/project`: the project's name, and the names behind the IDs of agents,
+  applications, and people.
+- `GET /api/v1/overview`: how many actions are in each state, when the longest unchanged
+  one last changed, and how many approvals are waiting.

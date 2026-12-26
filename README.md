@@ -6,7 +6,8 @@ An open-source, self-hostable action integrity platform for AI agents.
 
 **Status:** pre-MVP. Agents can register actions and read them back through an
 authenticated API or the [Python SDK](packages/python-sdk/README.md). Policies, approvals, claims, and outcome reports work
-through the API. The web console and reconciliation do not exist yet.
+through the API. The console shows actions and decides approvals. Reconciliation does not
+exist yet.
 
 ## Documentation
 

@@ -81,7 +81,7 @@ uv run pytest
 
 `tests/test_contract.py` skips unless `ATLAS_TEST_ENDPOINT` and `ATLAS_TEST_API_KEY` point
 at a running server.
-`scripts/contract-test.sh` in the repository root sets everything up.
+`scripts/with-atlas.sh scripts/contract-test.sh` in the repository root sets everything up.
 
 The SDK must never import from `server/`. They share only the
 [HTTP contract](../../docs/api/action-api.md).

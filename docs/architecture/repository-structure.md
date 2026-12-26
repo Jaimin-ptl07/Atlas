@@ -23,10 +23,10 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `server/app/legacy/documents/` | Frozen M4 pipeline | Working, frozen |
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
 | `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, running actions, typed errors | Working |
-| `client/` | Next.js console | Unmodified starter app |
+| `client/` | Next.js console: overview, actions, approvals | Working |
 | `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
 | `examples/` | `run_action.py` and a sample policy; reference application later | Working |
-| `scripts/contract-test.sh` | SDK against a real server and worker, also in CI | Working |
+| `scripts/` | `with-atlas.sh` starts a real server and worker; `contract-test.sh` and `console-test.sh` test the SDK and the console against them, also in CI | Working |
 
 ## Rules
 
