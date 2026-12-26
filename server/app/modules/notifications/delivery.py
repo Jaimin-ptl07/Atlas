@@ -7,10 +7,12 @@ import asyncio
 import hashlib
 import hmac
 import json
+import ssl
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -37,6 +39,12 @@ class _Delivery:
     body: bytes
 
 
+@lru_cache
+def _tls() -> ssl.SSLContext:
+    """Loading the certificate authorities blocks for longer than sending a batch."""
+    return httpx.create_ssl_context()
+
+
 def sign(secret: str, body: bytes, timestamp: int) -> str:
     """The Atlas-Signature header. The time is signed too, so that old copies expire."""
     digest = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256)
@@ -52,7 +60,9 @@ async def deliver_events(
     if not batch:
         return 0
     # Redirects are not followed: the configured URL is the only trusted one.
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as http:
+    async with httpx.AsyncClient(
+        timeout=TIMEOUT_SECONDS, transport=transport, verify=_tls()
+    ) as http:
         errors = await asyncio.gather(*(_send(http, item) for item in batch))
     async with sessions() as session, session.begin():
         for item, error in zip(batch, errors, strict=True):

@@ -52,6 +52,26 @@ jobs:
       - name: Reference application scenarios
         run: scripts/with-atlas.sh scripts/example-test.sh
 
+  reliability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: cp .env.example .env && docker compose up -d --wait postgres
+        env:
+          COMPOSE_FILE: ../compose.yaml:../compose.dev.yaml
+      - run: uv run --locked pytest tests/concurrency tests/fault_injection --durations 5
+      - name: Benchmark
+        run: |
+          uv run --locked --with-editable ../packages/python-sdk \
+            python -m tests.performance.benchmark | tee -a "$GITHUB_STEP_SUMMARY"
+
   images:
     runs-on: ubuntu-latest
     timeout-minutes: 15

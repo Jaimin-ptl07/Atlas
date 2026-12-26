@@ -48,4 +48,4 @@ Where code lives today. The target shape is in blueprint section 7.3.
 4. Export its router from the module's `__init__`, or from its `api.py` if that would be
    circular, and include it in `server/app/api/v1/router.py`.
 5. Test concurrency on real PostgreSQL with the `api` fixture, which opens one session
-   per request. Add `tests/fault_injection/` with its first test.
+   per request. Tests that kill processes go in `tests/fault_injection/`.

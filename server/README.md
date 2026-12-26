@@ -73,7 +73,10 @@ The key is shown once. To rotate it, create a new key, then run
 uv run ruff check .
 uv run pytest tests/unit
 uv run pytest tests/integration -m "not live_azure"
+uv run pytest tests/concurrency tests/fault_injection
 ```
+
+The last line starts and kills real processes; see `../docs/operations/reliability.md`.
 
 Integration tests need PostgreSQL and **skip** if it refuses the connection, so check
 the skip count. They create and drop their own database, `atlas_test`. To run groups
