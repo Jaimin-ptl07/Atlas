@@ -111,7 +111,8 @@ The goal is a reliable, understandable open-source product—not maximum abstrac
 ## Repository map
 
 - `docs/architecture/repository-structure.md`: where code lives, module rules, and how to add a module's first code.
-- `docs/product/open-design-questions.md`: unresolved state-machine gaps. Do not implement around them silently.
+- `docs/product/open-design-questions.md`: unresolved design gaps. Do not implement around them silently.
+- `docs/architecture/action-lifecycle.md`: states, transitions, claims, evidence, and failure modes.
 - `server/README.md`: setup, test, lint, and migration commands.
 - `server/app/legacy/`: frozen (ADR-0012). Do not extend it, import it, or copy its claim logic.
 

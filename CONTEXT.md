@@ -69,8 +69,12 @@ The operation may have taken effect, but Atlas lacks the evidence to say. It is 
 _Avoid_: Failed, timed out, error
 
 **Not Applied**:
-Evidence establishes that the operation did not take effect.
+Evidence establishes that the operation did not take effect; it may be tried again with fresh authorization.
 _Avoid_: Failed, missing
+
+**Failed**:
+The operation did not take effect and trying again cannot succeed.
+_Avoid_: Error, using it for an unknown outcome
 
 **Receipt**:
 Evidence of an external effect. An agent saying "done" is a claim, not a Receipt.

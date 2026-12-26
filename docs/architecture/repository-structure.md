@@ -7,9 +7,12 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `server/app/main.py` | Application factory | Working |
 | `server/app/api/health.py` | `/health` (liveness) and `/ready` (503 unless PostgreSQL answers within 2 seconds) | Working |
 | `server/app/api/v1/` | `/api/v1` router; modules register here | No routes yet |
-| `server/app/modules/` | Seven domain modules | Empty packages |
+| `server/app/modules/actions/` | State machine, input fingerprint, `actions` table | No service or endpoints yet |
+| `server/app/modules/audit/` | `action_events` table | No service yet |
+| `server/app/modules/` (others) | Five domain modules | Empty packages |
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
-| `server/app/shared/auth`, `security`, `observability`, `errors`, `clock` | Cross-cutting code | Empty packages |
+| `server/app/shared/auth/` | `tenants`, `projects`, `agents` tables | No authentication yet |
+| `server/app/shared/security`, `observability`, `errors`, `clock` | Cross-cutting code | Empty packages |
 | `server/app/workers/` | Control plane workers | Empty package |
 | `server/app/legacy/documents/` | Frozen M4 pipeline | Working, frozen |
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
