@@ -30,6 +30,21 @@ uv run uvicorn app.main:app --reload
 On Windows add `--loop asyncio:SelectorEventLoop`. psycopg cannot use the default
 Windows event loop, so without it every database request fails and `/ready` returns 503.
 
+## First API key
+
+Each command prints the ID or key that the next one needs:
+
+```bash
+uv run python -m app.admin create-tenant acme
+uv run python -m app.admin create-project <tenant id> support
+uv run python -m app.admin create-agent <project id> refund-bot
+uv run python -m app.admin create-key <project id> local
+```
+
+The key is shown once. To rotate it, create a new key, then run
+`uv run python -m app.admin revoke-key <key id>`; the key ID is the part between
+`atlas_` and the next `_`. The API is described in `../docs/api/action-api.md`.
+
 ## Checks
 
 ```bash

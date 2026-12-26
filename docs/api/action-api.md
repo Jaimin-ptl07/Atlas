@@ -1,9 +1,9 @@
 # Action API (draft)
 
-Nothing here is implemented yet. Registration and reads come in week 3; claims,
-heartbeats, and outcomes in week 5. The contract freezes with the first SDK release.
+Registration and reads work. Claims, heartbeats, and outcomes come in week 5. The contract freezes with the first SDK release.
 
-The API key decides the tenant and project. Requests never name them.
+Send `Authorization: Bearer <API key>`. The key decides the tenant and project; requests
+never name them. Create keys with `python -m app.admin` ([server README](../../server/README.md)).
 
 ## Errors
 
@@ -14,14 +14,17 @@ The API key decides the tenant and project. Requests never name them.
 | Status | Code | When |
 |---|---|---|
 | 401 | `UNAUTHENTICATED` | Missing, invalid, or revoked key |
-| 403 | `FORBIDDEN` | Valid key without this permission |
+| 403 | `FORBIDDEN` | Valid key without this permission (not used yet) |
 | 404 | `NOT_FOUND` | Unknown, or belongs to another tenant or project |
 | 409 | `OPERATION_KEY_CONFLICT` | Key reused with a different fingerprint |
 | 409 | `ACTION_NOT_CLAIMABLE` | Claim refused; `details.state` says why |
 | 409 | `LEASE_EXPIRED` | Heartbeat from an expired or superseded attempt |
 | 409 | `OUTCOME_CONFLICT` | This attempt already reported a different outcome |
-| 422 | `INVALID_REQUEST` | Fails the schema |
-| 422 | `INVALID_ACTION_INPUT` | No canonical form; see [input fingerprint](../architecture/input-fingerprint.md) |
+| 400, 422 | `INVALID_REQUEST` | Unreadable JSON, or fails the schema; unknown fields are rejected |
+| 422 | `INVALID_ACTION_INPUT` | No [canonical form](../architecture/input-fingerprint.md), a NUL character, or a `sensitive_fields` entry that matches nothing |
+| 422 | `UNKNOWN_AGENT` | The project has no agent with this name |
+
+Errors never repeat the values that were sent.
 
 A denied action is a successful registration with `state: "DENIED"`, not an error.
 
@@ -35,7 +38,8 @@ A denied action is a successful registration with `state: "DENIED"`, not an erro
   "operation_key": "case:1042:refund:1",
   "agent": "refund-bot",
   "resource": {"type": "invoice", "id": "INV-104"},
-  "input": {"amount": 2000, "currency": "EUR"}
+  "input": {"amount": 2000, "currency": "EUR", "card": {"number": "4111..."}},
+  "sensitive_fields": ["/card/number"]
 }
 ```
 
@@ -46,6 +50,7 @@ A denied action is a successful registration with `state: "DENIED"`, not an erro
   "id": "6f0c...",
   "name": "payments.refund",
   "operation_key": "case:1042:refund:1",
+  "agent_id": "ddc4...",
   "resource": {"type": "invoice", "id": "INV-104"},
   "input_fingerprint": "v1:93d6...",
   "state": "REQUESTED",
@@ -57,15 +62,22 @@ A denied action is a successful registration with `state: "DENIED"`, not an erro
 
 A caller must check `state` before acting, because a repeat may already be finished.
 
-The caller can mark input fields as sensitive. Atlas stores a marker in their place
-([ADR-0015](../adr/0015-store-input-except-sensitive-fields.md)). How a request marks
-them is settled with the endpoint in week 3.
+`sensitive_fields` is optional and holds JSON Pointers (RFC 6901) into `input`. Atlas
+stores `{"$atlas": "redacted"}` in place of each one
+([ADR-0015](../adr/0015-store-input-except-sensitive-fields.md)). Hidden values still
+count toward the fingerprint. A repeat does not change what the first request stored.
+
+Until policies arrive in week 6, every action stays in `REQUESTED`.
 
 ## Read
 
-- `GET /api/v1/actions`: newest first; filters `state` and `name`; cursor pagination.
-- `GET /api/v1/actions/{action_id}`
+- `GET /api/v1/actions`: newest first. Filters: `state`, `name`. `limit` is 1 to 100,
+  default 50. Pass `next_cursor` back as `cursor`; `null` means the last page.
+- `GET /api/v1/actions/{action_id}`: the fields above plus `input` as stored.
 - `GET /api/v1/actions/{action_id}/events`: ordered by `sequence`.
+- `GET /api/v1/agents`: ordered by name.
+
+Lists return `{"items": [...]}`.
 
 ## Claim, heartbeat, and report
 

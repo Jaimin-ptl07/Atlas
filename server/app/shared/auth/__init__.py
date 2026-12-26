@@ -1,4 +1,6 @@
-"""Credential verification and tenant/project scope resolution.
+"""Credential verification and tenant/project scope resolution."""
 
-Empty until the first module needs it.
-"""
+from app.shared.auth.dependencies import PrincipalDep, authenticate
+from app.shared.auth.principal import Principal
+
+__all__ = ["Principal", "PrincipalDep", "authenticate"]

@@ -20,10 +20,9 @@ erDiagram
 
 | Table | Owner | State |
 |---|---|---|
-| `tenants`, `projects`, `agents` | `shared/auth` | Migrated |
+| `tenants`, `projects`, `agents`, `api_keys` | `shared/auth` | Migrated |
 | `actions` | `modules/actions` | Migrated |
 | `action_events` | `modules/audit` | Migrated |
-| `api_keys` | `shared/auth` | Week 3 |
 | `action_attempts` | `modules/attempts` | Week 5 |
 | `policies`, `policy_versions` | `modules/policies` | Week 6 |
 | `approvals` | `modules/approvals` | Week 6 |

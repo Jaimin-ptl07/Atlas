@@ -6,13 +6,15 @@ Where code lives today. The target shape is in blueprint section 7.3.
 |---|---|---|
 | `server/app/main.py` | Application factory | Working |
 | `server/app/api/health.py` | `/health` (liveness) and `/ready` (503 unless PostgreSQL answers within 2 seconds) | Working |
-| `server/app/api/v1/` | `/api/v1` router; modules register here | No routes yet |
-| `server/app/modules/actions/` | State machine, input fingerprint, `actions` table | No service or endpoints yet |
-| `server/app/modules/audit/` | `action_events` table | No service yet |
+| `server/app/api/v1/` | `/api/v1` router, where modules register, and `/agents` | Working |
+| `server/app/admin.py` | Command line tool for tenants, projects, agents, and API keys | Working |
+| `server/app/modules/actions/` | State machine, input fingerprint, registration, and reads | No claims yet |
+| `server/app/modules/audit/` | `action_events` table, append and list | Working |
 | `server/app/modules/` (others) | Five domain modules | Empty packages |
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
-| `server/app/shared/auth/` | `tenants`, `projects`, `agents` tables | No authentication yet |
-| `server/app/shared/security`, `observability`, `errors`, `clock` | Cross-cutting code | Empty packages |
+| `server/app/shared/auth/` | Ownership tables, API keys, and the `Principal` that scopes every query | Working |
+| `server/app/shared/errors` | `/api/v1` error envelope | Working |
+| `server/app/shared/security`, `observability`, `clock` | Cross-cutting code | Empty packages |
 | `server/app/workers/` | Control plane workers | Empty package |
 | `server/app/legacy/documents/` | Frozen M4 pipeline | Working, frozen |
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
@@ -38,4 +40,5 @@ Where code lives today. The target shape is in blueprint section 7.3.
 2. Export the public interface from the module's `__init__`.
 3. Import its models in `server/app/model_registry.py`, or Alembic will not see them.
 4. Include its router in `server/app/api/v1/router.py`.
-5. Add `tests/concurrency/` and `tests/fault_injection/` with their first tests.
+5. Test concurrency on real PostgreSQL with the `api` fixture, which opens one session
+   per request. Add `tests/fault_injection/` with its first test.

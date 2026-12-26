@@ -10,6 +10,7 @@ from app.legacy.documents.routes.documents import router as documents_router
 from app.legacy.documents.routes.jobs import router as jobs_router
 from app.shared.config import get_settings
 from app.shared.database.session import dispose_async_engine
+from app.shared.errors import install_error_handlers
 
 
 @asynccontextmanager
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(v1_router)
 
