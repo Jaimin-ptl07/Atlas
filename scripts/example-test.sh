@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# The reference application's scenarios. Usage: scripts/with-atlas.sh scripts/example-test.sh
+# The scenarios of every example. Usage: scripts/with-atlas.sh scripts/example-test.sh
 set -euo pipefail
-cd "$(dirname "$0")/../examples/customer-support-agent"
-uv run --locked pytest "$@"
+cd "$(dirname "$0")/../examples"
+for example in customer-support-agent financial-correction; do
+  (cd "$example" && uv run --locked pytest "$@")
+done

@@ -1,0 +1,20 @@
+[project]
+name = "financial-correction"
+version = "0.1.0"
+description = "A correction in your own database, protected by Atlas"
+requires-python = ">=3.11"
+dependencies = ["atlas-sdk"]
+
+[dependency-groups]
+dev = ["httpx>=0.27,<1", "pytest>=9.1.1", "pytest-asyncio>=1.4.0"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+atlas-sdk = { path = "../../packages/python-sdk", editable = true }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]

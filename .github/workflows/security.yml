@@ -26,7 +26,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
       - name: Python packages
         run: |
-          for project in server packages/python-sdk examples/customer-support-agent; do
+          for project in server packages/python-sdk examples/customer-support-agent examples/financial-correction; do
             uv export --quiet --locked --no-emit-local --project "$project" --output-file /tmp/requirements.txt
             uvx pip-audit --disable-pip --requirement /tmp/requirements.txt
           done

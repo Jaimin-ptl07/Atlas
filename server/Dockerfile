@@ -34,6 +34,8 @@ COPY pyproject.toml uv.lock ./
 
 RUN uv sync --locked
 
+COPY alembic.ini ./
+COPY alembic ./alembic
 COPY app ./app
 COPY tests ./tests
 

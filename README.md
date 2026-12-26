@@ -4,16 +4,25 @@ An open-source, self-hostable action integrity platform for AI agents.
 
 > Know what your agent attempted. Control what it is allowed to do. Establish what actually happened.
 
-**Status:** pre-MVP. Agents can register actions and read them back through an
-authenticated API or the [Python SDK](packages/python-sdk/README.md). Policies, approvals, claims, and outcome reports work
-through the API. The console shows actions and decides approvals. Unknown outcomes are settled
-by lookups or by an operator.
+An agent asks Atlas before it does something that matters, such as paying a refund. Atlas checks
+your policy, asks a person where you want one, and lets one process run it once. If the answer
+gets lost, Atlas says "unknown" instead of "failed", stops every repeat, and finds out what
+happened.
 
-## See it work
+![An operator approves a refund](docs/images/approval.png)
 
-[A support agent](examples/customer-support-agent/README.md) that refunds orders: approve one
-in the console, let the payment provider go silent after paying, and watch Atlas find out
-what happened. It needs only Docker.
+**Status:** release candidate for a first version. Nothing is released yet. Read the
+[known limitations](CHANGELOG.md#known-limitations).
+
+## Start
+
+- [Quickstart](docs/quickstart.md): protect one action of your own agent.
+- [A support agent](examples/customer-support-agent/README.md) that refunds orders. Let the
+  payment provider go silent after paying, and watch Atlas find out. It needs only Docker.
+- [A financial correction](examples/financial-correction/README.md), for changes in your own
+  database.
+
+The [page of one action](docs/images/action.png) shows who asked, who approved, and the evidence.
 
 ## Documentation
 
@@ -21,6 +30,8 @@ what happened. It needs only Docker.
 - [Open design questions](docs/product/open-design-questions.md)
 - [Action lifecycle](docs/architecture/action-lifecycle.md), [input fingerprint](docs/architecture/input-fingerprint.md), [policies](docs/architecture/policies.md),
 [reconciliation](docs/architecture/reconciliation.md), [data model](docs/architecture/data-model.md), and [API](docs/api/action-api.md)
+- [Python SDK](packages/python-sdk/README.md) and its [reference](docs/api/python-sdk.md)
+- [MVP acceptance](docs/product/mvp-acceptance.md): each promise and its test
 - [Running it in production](docs/operations/deployment.md) and the [threat model](docs/security/threat-model.md)
 - [Reliability and performance](docs/operations/reliability.md)
 - [Repository structure](docs/architecture/repository-structure.md)
