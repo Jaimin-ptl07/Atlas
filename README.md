@@ -5,7 +5,7 @@ An open-source, self-hostable action integrity platform for AI agents.
 > Know what your agent attempted. Control what it is allowed to do. Establish what actually happened.
 
 **Status:** pre-MVP. Agents can register actions and read them back through an
-authenticated API. Policies, approvals, execution, and reconciliation do not exist yet.
+authenticated API or the [Python SDK](packages/python-sdk/README.md). Policies, approvals, execution, and reconciliation do not exist yet.
 
 ## Documentation
 

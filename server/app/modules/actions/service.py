@@ -13,6 +13,7 @@ from app.modules.actions.domain.stored_input import to_stored_input
 from app.modules.actions.models import Action
 from app.modules.audit import ActionEvent, append_event, list_events
 from app.shared.auth import Principal
+from app.shared.observability import current_request_id
 
 
 class UnknownAgentError(Exception):
@@ -85,7 +86,10 @@ class ActionService:
             to_state=action.state,
             actor_type="agent",
             actor_id=str(agent_id),
-            data={"api_key_id": str(self._principal.api_key_id)},
+            data={
+                "api_key_id": str(self._principal.api_key_id),
+                "request_id": current_request_id(),
+            },
         )
         await self._session.commit()
         return action, True

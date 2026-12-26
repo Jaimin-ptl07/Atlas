@@ -47,6 +47,26 @@ jobs:
             echo "::error::Integration tests were skipped"
             exit 1
           fi
+      - name: SDK and example against a running server
+        run: |
+          cd server
+          uv run uvicorn app.main:app --port 18080 > /tmp/server.log 2>&1 &
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:18080/ready
+          tenant=$(uv run python -m app.admin create-tenant ci)
+          project=$(uv run python -m app.admin create-project "$tenant" sdk)
+          uv run python -m app.admin create-agent "$project" refund-bot
+          key=$(uv run python -m app.admin create-key "$project" ci)
+          cd ../packages/python-sdk
+          ATLAS_TEST_ENDPOINT=http://localhost:18080 ATLAS_TEST_API_KEY=$key \
+            uv run --locked --python 3.11 pytest tests/test_contract.py -rs | tee /tmp/contract.log
+          if grep -q '^SKIPPED' /tmp/contract.log; then
+            echo "::error::Contract tests were skipped"
+            exit 1
+          fi
+          cd ../..
+          ATLAS_ENDPOINT=http://localhost:18080 ATLAS_API_KEY=$key uv run examples/register_action.py
+      - if: failure()
+        run: cat /tmp/server.log || true
 
   images:
     runs-on: ubuntu-latest
@@ -81,6 +101,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+      - run: |
+          uv run --locked --python 3.11 ruff check . ../../examples
+          uv run --locked --python 3.11 pytest --ignore tests/test_contract.py
+        working-directory: packages/python-sdk
       - run: uv build --wheel --out-dir dist packages/python-sdk
       - run: uv run --isolated --no-project --python 3.11 --with dist/*.whl python -c "import atlas"
 

@@ -595,22 +595,22 @@ The SDK and control plane need a small, explicit protocol.
 
 ### 10.2 Provisional SDK interface
 
-The public API is not frozen. The following is illustrative:
+The public API is not frozen. Registration and reads exist (`packages/python-sdk`); the execution interface below is illustrative:
 
 ```python
-from atlas import Atlas
+from atlas import Atlas, Resource
 
 atlas = Atlas(
-    endpoint="http://localhost:8000",
+    "http://localhost:8000",
     api_key="atlas_dev_key",
 )
 
 async with atlas.action(
     name="payments.refund",
     operation_key="case:1042:refund:1",
-    resource={"type": "invoice", "id": "INV-104"},
+    agent="refund-bot",
+    resource=Resource(type="invoice", id="INV-104"),
     input={"amount": 2000},
-    policy="refund-policy",
 ) as ctx:
     result = await payment_provider.refund(
         invoice_id="INV-104",
@@ -1308,7 +1308,7 @@ Make Atlas usable from another application without requiring graph/framework cha
 - Implement configuration, async HTTP client, authentication, timeouts and connection lifecycle.
 - Implement action prepare/register and retrieval.
 - Implement typed result/error classes.
-- Implement context manager or equivalent explicit action execution interface.
+- Raise a specific error for each state in which an action must not run.
 - Define SDK/control-plane protocol and idempotency behavior.
 - Implement request correlation and trace context propagation.
 - Create a small example app.
@@ -1334,6 +1334,7 @@ Implement concurrency-safe action claiming and execution-attempt lifecycle.
 - Implement lease expiry and heartbeat.
 - Implement conditional state transitions and fencing/version checks.
 - Implement outcome reporting endpoints.
+- Add the SDK's `async with atlas.action(...)` execution interface (moved from week 4: it needs a claim).
 - Implement conservative classification for ambiguous outcomes.
 - Add late-worker result handling.
 - Build fake provider capable of commit-then-timeout simulation.

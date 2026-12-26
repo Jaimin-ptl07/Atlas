@@ -1,4 +1,5 @@
-"""Structured logging, metrics, and trace-context propagation.
+"""Request correlation. Structured logging, metrics, and traces come later."""
 
-Empty until the first module needs it.
-"""
+from app.shared.observability.request_id import RequestIDMiddleware, current_request_id
+
+__all__ = ["RequestIDMiddleware", "current_request_id"]
