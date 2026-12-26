@@ -123,6 +123,20 @@ class User(Base):
     )
 
 
+class SignInFailure(Base):
+    """One wrong password. Holds a hash of the email, which may not be a user's."""
+
+    __tablename__ = "sign_in_failures"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    email_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+    __table_args__ = (Index("ix_sign_in_failures_email", "email_hash", "created_at"),)
+
+
 class ProjectMember(Base):
     """A person's role in a project of their own tenant."""
 

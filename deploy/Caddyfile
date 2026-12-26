@@ -1,0 +1,15 @@
+# TLS certificates are obtained and renewed automatically for ATLAS_DOMAIN.
+{$ATLAS_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 2MB
+	}
+	# Only the API: /metrics, /ready, and /docs stay inside.
+	handle /api/* {
+		reverse_proxy server:8000
+	}
+	handle {
+		reverse_proxy console:3000
+	}
+}

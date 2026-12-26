@@ -34,6 +34,8 @@ returns it, or a new one, and records it on the action's first event.
 | 400, 422 | `INVALID_REQUEST` | Unreadable JSON, or fails the schema; unknown fields are rejected |
 | 422 | `INVALID_ACTION_INPUT` | No [canonical form](../architecture/input-fingerprint.md), a NUL character, or a `sensitive_fields` entry that matches nothing |
 | 422 | `UNKNOWN_AGENT` | The project has no agent with this name |
+| 413 | `CONTENT_TOO_LARGE` | The request is over 1 MiB |
+| 429 | `RATE_LIMITED`, `TOO_MANY_FAILURES` | Too many requests, or too many wrong passwords. Wait for `Retry-After` seconds |
 | 503 | `UNAVAILABLE` | Atlas cannot reach its database. Repeat the request |
 
 Errors never repeat the values that were sent.
@@ -160,6 +162,8 @@ Both return the action's `state` and `version`:
   12 hours later.
 - `DELETE /api/v1/sessions/current` signs out.
 - `GET /api/v1/me` returns the person and their role in each project.
+- `POST /api/v1/me/password` with `current_password` and `new_password` (at least 12
+  characters) also ends the person's other sessions.
 
 ## Project
 

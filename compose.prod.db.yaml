@@ -1,0 +1,33 @@
+# PostgreSQL for a single-machine installation. Use together with compose.prod.yaml.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_DB: atlas
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: ["database:/var/lib/postgresql/data"]
+    shm_size: 256m
+    mem_limit: 1g
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U atlas -d atlas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+      start_interval: 1s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+  migrate:
+    depends_on: { postgres: { condition: service_healthy } }
+
+volumes:
+  database:
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password

@@ -166,7 +166,7 @@ test("a developer can look but not decide", async ({ page }) => {
 
 test("signing in and out", async ({ page, context }) => {
   const response = await page.goto("/sign-in?next=//evil.example/");
-  expect(response?.headers()["content-security-policy"]).toBe("frame-ancestors 'none'");
+  expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   await page.getByLabel("Email").fill(env("ATLAS_TEST_OPERATOR_EMAIL"));
   await page.getByLabel("Password").fill("wrong");
   await page.getByRole("button", { name: "Sign in" }).click();

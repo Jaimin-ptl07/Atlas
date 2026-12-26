@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -90,4 +91,14 @@ class Action(Base):
         CheckConstraint("version >= 1", name="ck_actions_version"),
         Index("ix_actions_created", "tenant_id", "project_id", "created_at", "id"),
         Index("ix_actions_state", "tenant_id", "project_id", "state", "created_at"),
+        # For /metrics, which must not read finished actions.
+        Index(
+            "ix_actions_open",
+            "state",
+            "updated_at",
+            postgresql_where=text(
+                "state IN ('AWAITING_APPROVAL', 'EXECUTING', 'OUTCOME_UNKNOWN',"
+                " 'RECONCILING', 'MANUAL_REVIEW')"
+            ),
+        ),
     )

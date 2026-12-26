@@ -148,3 +148,26 @@ export async function lookUpNow(actionId: string): Promise<FormState> {
 export async function retryDelivery(deliveryId: string): Promise<FormState> {
   return send(`/deliveries/${encodeURIComponent(deliveryId)}/retry`);
 }
+
+export async function changePassword(
+  _: FormState & { done?: boolean },
+  form: FormData,
+): Promise<FormState & { done?: boolean }> {
+  // Passwords are not trimmed.
+  const [current, next, repeated] = ["current", "new", "repeated"].map((name) =>
+    String(form.get(name) ?? ""),
+  );
+  if (next !== repeated) return { message: "The new passwords are different. Enter them again." };
+  if (next.length < 12) return { message: "Use at least 12 characters." };
+  try {
+    await callAsPerson("/me/password", {
+      method: "POST",
+      body: { current_password: current, new_password: next },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) return { message: error.message };
+    console.error(error);
+    return { message: "Atlas did not answer. Try to sign in with the new password." };
+  }
+  return { done: true };
+}

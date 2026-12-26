@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { NavLinks } from "@/components/nav-links";
 import { chooseProject, signOut } from "@/lib/actions";
 import { callAsPerson, getMe, getMembership } from "@/lib/api";
@@ -37,7 +39,9 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
               <span className="font-semibold">{membership?.project_name}</span>
             )}
             <span className="text-quiet">
-              {me.email}
+              <Link href="/account" className="link">
+                {me.email}
+              </Link>
               {membership && `, ${membership.role}`}
             </span>
             <form action={signOut}>

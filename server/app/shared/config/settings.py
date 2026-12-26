@@ -1,8 +1,11 @@
 from functools import lru_cache
-from typing import Self
+from pathlib import Path
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_SECRETS = Path("/run/secrets")
 
 
 class Settings(BaseSettings):
@@ -11,6 +14,17 @@ class Settings(BaseSettings):
     debug: bool = False
     database_url: str = "postgresql+psycopg://atlas:atlas@localhost:5432/atlas"
     experiments_enabled: bool = False
+    # The frozen document endpoints (ADR-0012) do not ask who is calling, so they are
+    # off in production unless this says otherwise.
+    documents_enabled: bool | None = None
+
+    # "json" writes one object per line, for log collectors.
+    log_format: Literal["text", "json"] = "text"
+    # GET /metrics. Keep it off public networks.
+    metrics_enabled: bool = False
+    # For each credential, in each API process.
+    requests_per_second: float = Field(default=200, gt=0)
+    max_request_bytes: int = Field(default=1024 * 1024, ge=1024)
     # Pool knobs — defaults match SQLAlchemy's; override via env for experiments.
     # Total connection ceiling per app process = pool_size + max_overflow.
     pool_size: int = 5
@@ -55,6 +69,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         env_prefix="ATLAS_",
         extra="ignore",
+        # Docker secrets: /run/secrets/atlas_database_url sets database_url.
+        secrets_dir=_SECRETS if _SECRETS.is_dir() else None,
     )
 
     @model_validator(mode="after")
@@ -63,6 +79,12 @@ class Settings(BaseSettings):
         if self.environment == "production" and "database_url" not in self.model_fields_set:
             raise ValueError("ATLAS_DATABASE_URL must be set when ATLAS_ENVIRONMENT=production")
         return self
+
+    @property
+    def serves_documents(self) -> bool:
+        if self.documents_enabled is None:
+            return self.environment != "production"
+        return self.documents_enabled
 
 
 @lru_cache
