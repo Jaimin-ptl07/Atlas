@@ -64,7 +64,8 @@ class ActionNotRunnableError(AtlasError):
     """The action must not be performed now. `action.state` says why."""
 
     def __init__(self, action: Action) -> None:
-        super().__init__(f"Action {action.id} must not run: its state is {action.state}")
+        reason = f" ({action.state_reason})" if action.state_reason else ""
+        super().__init__(f"Action {action.id} must not run: it is {action.state}{reason}")
         self.action = action
 
 

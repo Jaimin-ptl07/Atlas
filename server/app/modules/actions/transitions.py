@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.actions.domain.state_machine import ActionState, ensure_transition
 from app.modules.actions.models import Action
+from app.modules.approvals import supersede_open_approval
 from app.modules.audit import append_event
 
 
@@ -45,12 +46,17 @@ async def transition_action(
     actor_type: str,
     actor_id: str,
     data: dict[str, Any],
+    state_reason: str | None = None,
 ) -> None:
     """Change the state and append its event. The caller holds the row lock."""
     previous = action.state
     ensure_transition(previous, target)
     action.state = target
     action.version += 1
+    action.state_reason = state_reason
+    if target in (ActionState.DENIED, ActionState.MANUAL_REVIEW):
+        # Nobody may approve, or use an approval of, an action that was stopped.
+        await supersede_open_approval(session, action.id)
     await append_event(
         session,
         tenant_id=action.tenant_id,

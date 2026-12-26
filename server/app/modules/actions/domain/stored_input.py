@@ -1,14 +1,12 @@
 """What Atlas keeps of an action's input (ADR-0015)."""
 
-import re
 from typing import Any
 
 from app.modules.actions.domain.fingerprint import InvalidActionInputError
+from app.shared.json_pointer import child, split_pointer
+from app.shared.redaction import REDACTED
 
-REDACTED = {"$atlas": "redacted"}
-
-_POINTER = re.compile(r"(/([^~/]|~[01])*)*")
-_INDEX = re.compile(r"0|[1-9][0-9]{0,8}")
+Path = tuple[str | int, ...]
 
 
 def to_stored_input(action_input: dict[str, Any], sensitive_fields: list[str]) -> dict[str, Any]:
@@ -28,24 +26,21 @@ def to_stored_input(action_input: dict[str, Any], sensitive_fields: list[str]) -
     return _copy(action_input, (), hidden)
 
 
-def _resolve(value: Any, pointer: str) -> tuple[str | int, ...] | None:
-    if not _POINTER.fullmatch(pointer):
+def _resolve(value: Any, pointer: str) -> Path | None:
+    tokens = split_pointer(pointer)
+    if tokens is None:
         return None
     path: list[str | int] = []
-    for token in pointer.split("/")[1:]:
-        key: str | int = token.replace("~1", "/").replace("~0", "~")
-        if isinstance(value, dict) and key in value:
-            value = value[key]
-        elif isinstance(value, list) and _INDEX.fullmatch(token) and int(token) < len(value):
-            key = int(token)
-            value = value[key]
-        else:
+    for token in tokens:
+        found = child(value, token)
+        if found is None:
             return None
+        key, value = found
         path.append(key)
     return tuple(path)
 
 
-def _copy(value: Any, path: tuple[str | int, ...], hidden: set[tuple[str | int, ...]]) -> Any:
+def _copy(value: Any, path: Path, hidden: set[Path]) -> Any:
     if path in hidden:
         return dict(REDACTED)
     if isinstance(value, dict):

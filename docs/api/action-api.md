@@ -2,8 +2,8 @@
 
 Everything here works. The contract freezes with the first SDK release.
 
-Send `Authorization: Bearer <API key>`. The key decides the tenant and project; requests
-never name them. Create keys with `python -m app.admin` ([server README](../../server/README.md)).
+Applications send `Authorization: Bearer <API key>`. The key decides the project. People
+send a session token the same way, and `X-Atlas-Project` if they have several projects. Create keys with `python -m app.admin` ([server README](../../server/README.md)).
 
 Send `X-Request-ID` (up to 64 letters, digits, `.`, `_`, or `-`) to correlate logs. Atlas
 returns it, or a new one, and records it on the action's first event.
@@ -17,12 +17,17 @@ returns it, or a new one, and records it on the action's first event.
 | Status | Code | When |
 |---|---|---|
 | 401 | `UNAUTHENTICATED` | Missing, invalid, or revoked key |
-| 403 | `FORBIDDEN` | Valid key without this permission (not used yet) |
+| 403 | `FORBIDDEN` | Valid key without this permission |
+| 400 | `PROJECT_REQUIRED` | A person with several projects did not choose one |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password |
 | 404 | `NOT_FOUND` | Unknown, or belongs to another tenant or project |
 | 409 | `OPERATION_KEY_CONFLICT` | Key reused with a different fingerprint |
 | 409 | `ACTION_NOT_CLAIMABLE` | Claim refused; `details.state` says why |
 | 409 | `LEASE_EXPIRED` | Heartbeat or repeated claim after the lease ended |
 | 409 | `FENCING_TOKEN_MISMATCH` | The token does not belong to this attempt |
+| 409 | `APPROVAL_CLOSED` | Already decided, expired, or withdrawn |
+| 409 | `APPROVAL_SUPERSEDED` | The policy changed; `details.approval_id` is the new request |
+| 409 | `POLICY_EXISTS`, `POLICY_VERSION_CONFLICT` | See [policies](#policies) |
 | 409 | `OUTCOME_CONFLICT` | This attempt already reported a different outcome |
 | 400, 422 | `INVALID_REQUEST` | Unreadable JSON, or fails the schema; unknown fields are rejected |
 | 422 | `INVALID_ACTION_INPUT` | No [canonical form](../architecture/input-fingerprint.md), a NUL character, or a `sensitive_fields` entry that matches nothing |
@@ -57,8 +62,9 @@ A denied action is a successful registration with `state: "DENIED"`, not an erro
   "agent_id": "ddc4...",
   "resource": {"type": "invoice", "id": "INV-104"},
   "input_fingerprint": "v1:93d6...",
-  "state": "REQUESTED",
-  "version": 1,
+  "state": "AUTHORIZED",
+  "state_reason": "Refunds up to 20.00 are automatic.",
+  "version": 2,
   "created_at": "2027-01-11T09:00:00Z",
   "updated_at": "2027-01-11T09:00:00Z"
 }
@@ -71,7 +77,9 @@ stores `{"$atlas": "redacted"}` in place of each one
 ([ADR-0015](../adr/0015-store-input-except-sensitive-fields.md)). Hidden values still
 count toward the fingerprint. A repeat does not change what the first request stored.
 
-Until policies arrive in week 6, every action stays in `REQUESTED`.
+Registration evaluates the [policy](../architecture/policies.md), so the state is
+`AUTHORIZED`, `AWAITING_APPROVAL`, or `DENIED`. Repeating it also gives an action in
+`NOT_APPLIED`, or with an expired approval request, a new decision.
 
 ## Read
 
@@ -125,3 +133,25 @@ Both return the action's `state` and `version`:
 - `202`: the lease had expired, so the report is only kept as evidence.
 
 `GET /api/v1/actions/{action_id}/attempts` lists attempts by number.
+
+## Approvals
+
+- `GET /api/v1/approvals`: newest first, with the action and its stored input. Filters:
+  `status=PENDING` and `action_id`. Pages like the action list.
+- `GET /api/v1/approvals/{approval_id}`
+- `POST /api/v1/approvals/{approval_id}/decision` with
+  `{"decision": "approve", "reason": "..."}` or `"reject"`. Operators only.
+
+## Policies
+
+- `GET /api/v1/policies`, `GET /api/v1/policies/{policy_id}` with every version.
+- `POST /api/v1/policies` with `action_name` and `rules`. Administrators only.
+- `POST /api/v1/policies/{policy_id}/versions` with `rules` and the `base_version` that was
+  edited. If someone published since, it fails with `POLICY_VERSION_CONFLICT`.
+
+## Sessions
+
+- `POST /api/v1/sessions` with `email` and `password` returns `token` and `expires_at`,
+  12 hours later.
+- `DELETE /api/v1/sessions/current` signs out.
+- `GET /api/v1/me` returns the person and their role in each project.

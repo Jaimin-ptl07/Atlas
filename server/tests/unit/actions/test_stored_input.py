@@ -1,7 +1,8 @@
 import pytest
 
 from app.modules.actions import InvalidActionInputError
-from app.modules.actions.domain.stored_input import REDACTED, to_stored_input
+from app.modules.actions.domain.stored_input import to_stored_input
+from app.shared.redaction import REDACTED
 
 
 @pytest.mark.parametrize(

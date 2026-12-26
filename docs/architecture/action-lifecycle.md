@@ -2,7 +2,8 @@
 
 The contract for action states, attempts, and outcomes. Transitions are implemented in
 `server/app/modules/actions/domain/state_machine.py`; claims, leases, and outcome
-reports in `server/app/modules/attempts/`. Terms are defined in [CONTEXT.md](../../CONTEXT.md).
+reports in `server/app/modules/attempts/`. Policy rules and approvals are in
+[policies](policies.md). Terms are defined in [CONTEXT.md](../../CONTEXT.md).
 
 ## States and transitions
 

@@ -54,6 +54,10 @@ _Avoid_: Operation key
 
 ### Authorization
 
+**Operator**:
+A person who may decide Approvals in a Project.
+_Avoid_: Approver, reviewer (as a role name)
+
 **Policy**:
 Versioned, deterministic rules that allow, deny, or require Approval for an Action.
 _Avoid_: Guardrail, permission

@@ -7,10 +7,12 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.actions import repository
+from app.modules.actions.authorization import refresh_authorization
 from app.modules.actions.domain.fingerprint import compute_fingerprint
 from app.modules.actions.domain.state_machine import ActionState
 from app.modules.actions.domain.stored_input import to_stored_input
 from app.modules.actions.models import Action
+from app.modules.actions.transitions import lock_action
 from app.modules.audit import ActionEvent, append_event, list_events
 from app.shared.auth import Principal
 from app.shared.observability import current_request_id
@@ -49,7 +51,10 @@ class ActionService:
         self._principal = principal
 
     async def register(self, new: NewAction) -> tuple[Action, bool]:
-        """Return the action for this operation key, and whether it was created."""
+        """Return the action for this operation key, and whether it was created.
+
+        Either way, an action that needs a policy decision gets one.
+        """
         fingerprint = compute_fingerprint(
             action_name=new.name,
             resource_type=new.resource_type,
@@ -91,6 +96,7 @@ class ActionService:
                 "request_id": current_request_id(),
             },
         )
+        await refresh_authorization(self._session, action)
         await self._session.commit()
         return action, True
 
@@ -103,7 +109,16 @@ class ActionService:
         # Only version 1 exists. A second version must compare using the stored one.
         if action.input_fingerprint != fingerprint:
             raise OperationKeyConflictError(action.id)
-        return action
+        locked = await lock_action(
+            self._session,
+            tenant_id=action.tenant_id,
+            project_id=action.project_id,
+            action_id=action.id,
+        )
+        assert locked is not None
+        await refresh_authorization(self._session, locked)
+        await self._session.commit()
+        return locked
 
     async def get(self, action_id: uuid.UUID) -> Action:
         action = await repository.get_action(self._session, self._principal, action_id)

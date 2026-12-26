@@ -6,12 +6,14 @@ Where code lives today. The target shape is in blueprint section 7.3.
 |---|---|---|
 | `server/app/main.py` | Application factory | Working |
 | `server/app/api/health.py` | `/health` (liveness) and `/ready` (503 unless PostgreSQL answers within 2 seconds) | Working |
-| `server/app/api/v1/` | `/api/v1` router, where modules register, and `/agents` | Working |
-| `server/app/admin.py` | Command line tool for tenants, projects, agents, and API keys | Working |
+| `server/app/api/v1/` | `/api/v1` router, where modules register, `/agents`, and sign-in | Working |
+| `server/app/admin.py` | Command line tool for tenants, projects, agents, keys, people, and policies | Working |
 | `server/app/modules/actions/` | State machine, input fingerprint, registration, and reads | Working |
 | `server/app/modules/attempts/` | Claims, leases, heartbeats, outcome reports, lease expiry | Working |
+| `server/app/modules/policies/` | Rule evaluation, policy versions, endpoints | Working |
+| `server/app/modules/approvals/` | Approval records and endpoints; decisions are in `actions/authorization.py` | Working |
 | `server/app/modules/audit/` | `action_events` table, append and list | Working |
-| `server/app/modules/` (others) | Four domain modules | Empty packages |
+| `server/app/modules/` (others) | `reconciliation`, `notifications` | Empty packages |
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
 | `server/app/shared/auth/` | Ownership tables, API keys, and the `Principal` that scopes every query | Working |
 | `server/app/shared/errors` | `/api/v1` error envelope | Working |
@@ -23,7 +25,8 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, running actions, typed errors | Working |
 | `client/` | Next.js console | Unmodified starter app |
 | `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
-| `examples/` | `register_action.py`; reference application later | Working |
+| `examples/` | `run_action.py` and a sample policy; reference application later | Working |
+| `scripts/contract-test.sh` | SDK against a real server and worker, also in CI | Working |
 
 ## Rules
 
@@ -41,6 +44,7 @@ Where code lives today. The target shape is in blueprint section 7.3.
    `service.py`, `api.py`.
 2. Export the public interface from the module's `__init__`.
 3. Import its models in `server/app/model_registry.py`, or Alembic will not see them.
-4. Include its router in `server/app/api/v1/router.py`.
+4. Export its router from the module's `__init__`, or from its `api.py` if that would be
+   circular, and include it in `server/app/api/v1/router.py`.
 5. Test concurrency on real PostgreSQL with the `api` fixture, which opens one session
    per request. Add `tests/fault_injection/` with its first test.

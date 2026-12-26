@@ -28,8 +28,9 @@ def test_only_authorized_passes():
 
 @pytest.mark.parametrize(("state", "error"), EXPECTED.items())
 def test_every_other_state_raises(state, error):
-    action = parse_action(ACTION | {"state": state})
+    action = parse_action(ACTION | {"state": state, "state_reason": "Because."})
     with pytest.raises(atlas.ActionNotRunnableError) as caught:
         action.ensure_authorized()
     assert type(caught.value) is error
     assert caught.value.action is action
+    assert f"{state} (Because.)" in str(caught.value)

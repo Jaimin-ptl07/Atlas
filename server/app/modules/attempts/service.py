@@ -13,13 +13,16 @@ from app.modules.actions import (
     ActionNotFoundError,
     ActionService,
     ActionState,
+    authorize_claim,
     lock_action,
+    refresh_authorization,
     transition_action,
 )
 from app.modules.attempts import repository
 from app.modules.attempts.models import ActionAttempt, AttemptStatus, Outcome
 from app.modules.audit import append_event
 from app.shared.auth import Principal
+from app.shared.database.clock import database_time
 from app.shared.observability import current_request_id
 
 # Late evidence of an effect stops the action here, before a retry can repeat it.
@@ -73,7 +76,7 @@ class AttemptService:
     async def claim(self, action_id: uuid.UUID, claim_request_id: uuid.UUID) -> tuple[Claim, bool]:
         """Give one caller the right to run the action. Returns whether it is new."""
         action = await self._lock(action_id)
-        now = await repository.database_time(self._session)
+        now = await database_time(self._session)
 
         repeated = await repository.get_by_claim_request(
             self._session, self._principal, action_id, claim_request_id
@@ -85,8 +88,12 @@ class AttemptService:
             remaining = (repeated.lease_expires_at - now).total_seconds()
             return Claim(repeated, remaining), False
 
-        # Week 6 re-evaluates policy and approval here, under the same lock.
-        if action.state != ActionState.AUTHORIZED:
+        await refresh_authorization(self._session, action)
+        permitted_by = None
+        if action.state == ActionState.AUTHORIZED:
+            permitted_by = await authorize_claim(self._session, action)
+        if permitted_by is None:
+            await self._session.commit()  # keep the new state and its reason
             raise ActionNotClaimableError(action.state)
 
         attempt = ActionAttempt(
@@ -101,7 +108,7 @@ class AttemptService:
             lease_expires_at=now + self._lease,
         )
         self._session.add(attempt)
-        await self._transition(action, attempt, ActionState.EXECUTING, "attempt.claimed")
+        await self._transition(action, attempt, ActionState.EXECUTING, "attempt.claimed", permitted_by)
         await self._session.commit()
         return Claim(attempt, self._lease.total_seconds()), True
 
@@ -140,7 +147,7 @@ class AttemptService:
         attempt.provider_reference = report.provider_reference
         attempt.retriable = report.retriable
         attempt.reason = report.reason
-        attempt.reported_at = await repository.database_time(self._session)
+        attempt.reported_at = await database_time(self._session)
         if current:
             attempt.status = AttemptStatus.FINISHED
             await self._decide(action, attempt)

@@ -57,6 +57,8 @@ class Action:
     input_fingerprint: str
     # An ActionState, or plain text for a state this SDK version does not know.
     state: str
+    # Why, in words a policy author or reviewer wrote. None if there is nothing to add.
+    state_reason: str | None
     version: int
     created_at: datetime
     updated_at: datetime
@@ -107,6 +109,7 @@ def parse_action(body: dict[str, Any]) -> Action:
         resource=Resource(type=body["resource"]["type"], id=body["resource"]["id"]),
         input_fingerprint=body["input_fingerprint"],
         state=_state(body["state"]),
+        state_reason=body.get("state_reason"),
         version=body["version"],
         created_at=datetime.fromisoformat(body["created_at"]),
         updated_at=datetime.fromisoformat(body["updated_at"]),

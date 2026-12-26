@@ -30,7 +30,7 @@ from app.modules.attempts.service import (
     OutcomeConflictError,
     Report,
 )
-from app.shared.auth import PrincipalDep
+from app.shared.auth import ApplicationDep, PrincipalDep
 from app.shared.config import get_settings
 from app.shared.database.session import get_db
 from app.shared.errors import ApiError
@@ -81,7 +81,7 @@ def _api_errors() -> Generator[None]:
     responses={status.HTTP_200_OK: {"model": ClaimResponse, "description": "Repeated claim"}},
 )
 async def claim_action(
-    action_id: uuid.UUID, body: ClaimCreate, service: ServiceDep, response: Response
+    action_id: uuid.UUID, body: ClaimCreate, _: ApplicationDep, service: ServiceDep, response: Response
 ) -> ClaimResponse:
     with _api_errors():
         claim, created = await service.claim(action_id, body.claim_request_id)
@@ -106,7 +106,7 @@ async def list_attempts(action_id: uuid.UUID, service: ServiceDep) -> AttemptLis
 
 @router.post("/attempts/{attempt_id}/heartbeat")
 async def heartbeat(
-    action_id: uuid.UUID, attempt_id: uuid.UUID, body: Heartbeat, service: ServiceDep
+    action_id: uuid.UUID, attempt_id: uuid.UUID, body: Heartbeat, _: ApplicationDep, service: ServiceDep
 ) -> HeartbeatResponse:
     with _api_errors():
         claim = await service.heartbeat(action_id, attempt_id, body.fencing_token)
@@ -128,6 +128,7 @@ async def report_outcome(
     action_id: uuid.UUID,
     attempt_id: uuid.UUID,
     body: OutcomeReport,
+    _: ApplicationDep,
     service: ServiceDep,
     response: Response,
 ) -> OutcomeResponse:

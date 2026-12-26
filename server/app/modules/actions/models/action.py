@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from sqlalchemy import (
     BigInteger,
@@ -48,7 +48,9 @@ class Action(Base):
         ),
         default=ActionState.REQUESTED,
     )
-    # Increases with every state change; writers condition their UPDATE on it.
+    # Why the action is in this state, in words a policy author or reviewer wrote.
+    state_reason: Mapped[str | None] = mapped_column(String(500))
+    # Increases with every state change.
     version: Mapped[int] = mapped_column(BigInteger, default=1)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -56,6 +58,9 @@ class Action(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # Read updated_at back with the UPDATE: async sessions cannot load it lazily.
+    __mapper_args__: ClassVar = {"eager_defaults": True}
 
     __table_args__ = (
         ForeignKeyConstraint(

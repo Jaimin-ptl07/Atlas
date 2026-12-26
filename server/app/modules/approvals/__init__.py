@@ -1,4 +1,24 @@
-"""Human decisions bound to an exact action fingerprint.
+"""Human decisions bound to an exact action fingerprint and policy version.
 
-Not implemented yet: scheduled for week 6 of the blueprint roadmap.
+The endpoints are in `approvals/api.py`. They are not exported here, because
+they use `actions`, which in turn uses the names below.
 """
+
+from app.modules.approvals.models import Approval, ApprovalStatus
+from app.modules.approvals.repository import (
+    get_approval,
+    get_open_approval,
+    list_approvals,
+    open_approval,
+    supersede_open_approval,
+)
+
+__all__ = [
+    "Approval",
+    "ApprovalStatus",
+    "get_approval",
+    "get_open_approval",
+    "list_approvals",
+    "open_approval",
+    "supersede_open_approval",
+]

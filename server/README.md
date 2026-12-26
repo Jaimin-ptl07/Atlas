@@ -46,7 +46,18 @@ uv run python -m app.admin create-tenant acme
 uv run python -m app.admin create-project <tenant id> support
 uv run python -m app.admin create-agent <project id> refund-bot
 uv run python -m app.admin create-key <project id> local
+uv run python -m app.admin set-policy <project id> payments.refund ../examples/policies/refund.json
 ```
+
+Without a policy, every action is denied. Then try `examples/run_action.py`. To let a
+person decide approvals:
+
+```bash
+uv run python -m app.admin create-user <tenant id> sam@example.com
+uv run python -m app.admin set-role <project id> <user id> operator
+```
+
+`create-user` prints the user ID and a generated password, once.
 
 The key is shown once. To rotate it, create a new key, then run
 `uv run python -m app.admin revoke-key <key id>`; the key ID is the part between
@@ -72,6 +83,9 @@ Do not run `test_mvcc.py` or `test_migrations.py` twice at once: each uses a fix
 database name.
 
 CI (`.github/workflows/ci.yml`) runs all of these and fails if an integration test skips.
+
+With PostgreSQL running and migrated, `../scripts/contract-test.sh` checks the SDK against
+a real server and worker.
 
 ## Configuration
 

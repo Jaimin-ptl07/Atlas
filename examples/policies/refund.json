@@ -1,0 +1,17 @@
+[
+  {
+    "when": [{"field": "/input/amount", "op": "lte", "value": 2000}],
+    "decision": "allow",
+    "reason": "Refunds up to 20.00 are automatic."
+  },
+  {
+    "when": [{"field": "/input/amount", "op": "lte", "value": 10000}],
+    "decision": "require_approval",
+    "reason": "Refunds above 20.00 need an operator.",
+    "approval_ttl_seconds": 3600
+  },
+  {
+    "decision": "deny",
+    "reason": "Refunds above 100.00 are not allowed."
+  }
+]

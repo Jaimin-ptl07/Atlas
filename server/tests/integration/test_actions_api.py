@@ -38,7 +38,7 @@ async def test_register_creates_action_and_first_event(api, new_project):
     assert created.status_code == 201
     assert created.headers["x-request-id"] == "req-1"
     action = created.json()
-    assert (action["state"], action["version"]) == ("REQUESTED", 1)
+    assert (action["state"], action["version"]) == ("AUTHORIZED", 2)
     assert action["agent_id"] == project["agent_id"]
     assert action["input_fingerprint"].startswith("v1:93d66907f818")
 
@@ -46,7 +46,9 @@ async def test_register_creates_action_and_first_event(api, new_project):
     assert detail.json() == action | {"input": {"amount": 2000, "currency": "EUR"}}
 
     events = await api.get(f"/actions/{action['id']}/events", headers=project["headers"])
-    [event] = events.json()["items"]
+    [event, decision] = events.json()["items"]
+    assert (decision["type"], decision["to_state"]) == ("policy.allowed", "AUTHORIZED")
+    assert decision["data"]["policy_version"] == 1
     del event["created_at"]
     assert event == {
         "sequence": 1,
@@ -66,7 +68,7 @@ async def test_identical_repeat_returns_the_same_action(api, new_project, db_ses
     second = await api.post("/actions", json=again, headers=headers)
     assert (first.status_code, second.status_code) == (201, 200)
     assert first.json() == second.json()
-    assert (await count(db_session, Action), await count(db_session, ActionEvent)) == (1, 1)
+    assert (await count(db_session, Action), await count(db_session, ActionEvent)) == (1, 2)
 
 
 @pytest.mark.parametrize(
@@ -85,7 +87,7 @@ async def test_changed_intent_is_a_conflict(api, new_project, changed):
     assert conflict.json()["error"]["details"] == {"action_id": original["id"]}
     unchanged = (await api.get(f"/actions/{original['id']}", headers=headers)).json()
     assert unchanged["input"] == body()["input"]
-    assert unchanged["version"] == 1
+    assert unchanged["version"] == 2
 
 
 async def test_concurrent_identical_registrations_create_one_action(
@@ -97,7 +99,7 @@ async def test_concurrent_identical_registrations_create_one_action(
     )
     assert sorted(r.status_code for r in responses) == [200] * 19 + [201]
     assert len({r.json()["id"] for r in responses}) == 1
-    assert (await count(db_session, Action), await count(db_session, ActionEvent)) == (1, 1)
+    assert (await count(db_session, Action), await count(db_session, ActionEvent)) == (1, 2)
 
 
 async def test_concurrent_different_registrations_have_one_winner(api, new_project, db_session):
@@ -314,7 +316,7 @@ async def test_listing_pages_filters_and_orders(api, new_project, db_session):
     await db_session.commit()
     refunds = await api.get("/actions", params={"name": "payments.refund"}, headers=headers)
     assert [item["operation_key"] for item in refunds.json()["items"]] == ["key-3", "key-1"]
-    for state, expected in (("REQUESTED", 5), ("SUCCEEDED", 0)):
+    for state, expected in (("AUTHORIZED", 2), ("DENIED", 3), ("SUCCEEDED", 0)):
         listed = await api.get("/actions", params={"state": state}, headers=headers)
         assert len(listed.json()["items"]) == expected
 

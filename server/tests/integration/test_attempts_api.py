@@ -82,7 +82,6 @@ async def flow(api, pg_engine, db_session, new_project):
     sessions = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
     flow = Flow(api, db_session, sessions, headers)
     await flow.register()
-    await flow.set_state("AUTHORIZED")
     return flow
 
 
@@ -98,7 +97,7 @@ async def test_claim_starts_an_attempt(flow):
     assert claim["lease_seconds"] == 60
     assert claim["idempotency_key"] == f"atlas-{flow.path.split('/')[-1]}"
     action = await flow.get()
-    assert (action["state"], action["version"]) == ("EXECUTING", 2)
+    assert (action["state"], action["version"]) == ("EXECUTING", 3)
     event = (await flow.events())[-1]
     assert (event["type"], event["from_state"], event["to_state"]) == (
         "attempt.claimed",
@@ -130,16 +129,13 @@ async def test_repeated_claim_request_returns_the_same_attempt(flow):
 @pytest.mark.parametrize(
     "state",
     [
-        "REQUESTED",
         "DENIED",
-        "AWAITING_APPROVAL",
         "REJECTED",
         "EXECUTING",
         "SUCCEEDED",
         "FAILED",
         "OUTCOME_UNKNOWN",
         "RECONCILING",
-        "NOT_APPLIED",
         "MANUAL_REVIEW",
     ],
 )
@@ -163,17 +159,21 @@ async def test_only_authorized_actions_can_be_claimed(flow, state):
 async def test_current_attempt_decides_the_state(flow, outcome, state):
     claim = (await flow.claim()).json()
     first = await flow.report(claim, outcome)
-    assert (first.status_code, first.json()) == (200, {"state": state, "version": 3})
+    assert (first.status_code, first.json()) == (200, {"state": state, "version": 4})
     # The response may have been lost: the same report changes nothing.
     again = await flow.report(claim, outcome)
     assert (again.status_code, again.json()) == (200, first.json())
-    assert len(await flow.events()) == 3
+    assert len(await flow.events()) == 4
     different = UNKNOWN if outcome is not UNKNOWN else APPLIED
     assert code(await flow.report(claim, different)) == (409, "OUTCOME_CONFLICT")
     assert await flow.state() == state
     [attempt] = (await flow.get("/attempts"))["items"]
     assert (attempt["status"], attempt["outcome"]) == ("FINISHED", outcome["outcome"])
-    assert code(await flow.claim()) == (409, "ACTION_NOT_CLAIMABLE")
+    retry = await flow.claim()
+    if state == "NOT_APPLIED":  # retriable, and policy still allows it
+        assert (retry.status_code, retry.json()["fencing_token"]) == (201, 2)
+    else:
+        assert code(retry) == (409, "ACTION_NOT_CLAIMABLE")
 
 
 async def test_concurrent_different_reports_have_one_winner(flow):
@@ -182,7 +182,7 @@ async def test_concurrent_different_reports_have_one_winner(flow):
         *(flow.report(claim, o) for o in (APPLIED, NOT_APPLIED, FAILED, UNKNOWN))
     )
     assert sorted(r.status_code for r in responses) == [200, 409, 409, 409]
-    assert len(await flow.events()) == 3
+    assert len(await flow.events()) == 4
 
 
 async def test_heartbeat_extends_only_a_live_lease(flow):
@@ -216,7 +216,7 @@ async def test_several_workers_expire_a_lease_once(flow):
     await flow.run_out_lease()
     counts = await asyncio.gather(*(expire_leases(flow.sessions) for _ in range(5)))
     assert sum(counts) == 1
-    assert (await flow.get())["version"] == 3
+    assert (await flow.get())["version"] == 4
 
 
 async def test_report_before_the_worker_runs_still_counts(flow):
