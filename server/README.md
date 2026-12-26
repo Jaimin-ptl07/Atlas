@@ -84,8 +84,8 @@ database name.
 
 CI (`.github/workflows/ci.yml`) runs all of these and fails if an integration test skips.
 
-With PostgreSQL running and migrated, `../scripts/contract-test.sh` checks the SDK against
-a real server and worker.
+With PostgreSQL running and migrated, `scripts/with-atlas.sh scripts/contract-test.sh`
+in the repository root checks the SDK against a real server and worker.
 
 ## Configuration
 

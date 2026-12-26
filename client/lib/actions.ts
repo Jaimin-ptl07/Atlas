@@ -1,0 +1,108 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { ApiError, callApi, callAsPerson, PROJECT_COOKIE, SESSION_COOKIE } from "./api";
+
+const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+function cookieOptions(expires?: Date) {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    expires,
+    // Set ATLAS_INSECURE_COOKIES=true only to try the console over plain HTTP.
+    secure:
+      process.env.NODE_ENV === "production" && process.env.ATLAS_INSECURE_COOKIES !== "true",
+  } as const;
+}
+
+function explain(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  console.error(error);
+  return "Atlas did not answer. Check that the API is running, then try again.";
+}
+
+export interface SignInState {
+  message?: string;
+  email?: string;
+}
+
+export async function signIn(_: SignInState, form: FormData): Promise<SignInState> {
+  const email = text(form, "email");
+  let session: { token: string; expires_at: string };
+  try {
+    session = await callApi("/sessions", {
+      method: "POST",
+      body: { email, password: String(form.get("password") ?? "") },
+    });
+  } catch (error) {
+    return { message: explain(error), email };
+  }
+  (await cookies()).set(
+    SESSION_COOKIE,
+    session.token,
+    cookieOptions(new Date(session.expires_at)),
+  );
+  const next = text(form, "next");
+  // Only a path on this site: "//host" and "/\host" would leave it.
+  redirect(/^\/(?![/\\])/.test(next) ? next : "/");
+}
+
+export async function signOut(): Promise<void> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  jar.delete(SESSION_COOKIE);
+  jar.delete(PROJECT_COOKIE);
+  if (token) {
+    await callApi("/sessions/current", { method: "DELETE", token }).catch((error) => {
+      if (!(error instanceof ApiError && error.status === 401)) console.error(error);
+    });
+  }
+  redirect("/sign-in");
+}
+
+export async function chooseProject(form: FormData): Promise<void> {
+  (await cookies()).set(PROJECT_COOKIE, text(form, "project"), cookieOptions());
+  redirect("/");
+}
+
+export interface DecisionState {
+  message?: string;
+  reason?: string;
+  newApprovalId?: string;
+}
+
+export async function decide(
+  approvalId: string,
+  _: DecisionState,
+  form: FormData,
+): Promise<DecisionState> {
+  const reason = text(form, "reason");
+  const decision = text(form, "decision");
+  if (!reason) return { message: "Enter a reason. It is kept in the history." };
+  try {
+    await callAsPerson(`/approvals/${encodeURIComponent(approvalId)}/decision`, {
+      method: "POST",
+      body: { decision, reason },
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status >= 500) {
+      return {
+        message: "Atlas did not answer, so your decision may or may not be recorded. Reload to check.",
+        reason,
+      };
+    }
+    const newApprovalId = error.details.approval_id;
+    return {
+      message: error.message,
+      reason,
+      newApprovalId: typeof newApprovalId === "string" ? newApprovalId : undefined,
+    };
+  }
+  refresh();
+  return {};
+}

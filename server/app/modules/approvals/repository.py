@@ -74,6 +74,27 @@ async def get_approval(
     )
 
 
+def _awaiting_decision():
+    return (
+        Approval.status == ApprovalStatus.PENDING,
+        Approval.expires_at > func.clock_timestamp(),
+    )
+
+
+async def count_pending_approvals(
+    session: AsyncSession, tenant_id: uuid.UUID, project_id: uuid.UUID
+) -> int:
+    return await session.scalar(
+        select(func.count())
+        .select_from(Approval)
+        .where(
+            Approval.tenant_id == tenant_id,
+            Approval.project_id == project_id,
+            *_awaiting_decision(),
+        )
+    )
+
+
 async def list_approvals(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -88,10 +109,7 @@ async def list_approvals(
         Approval.tenant_id == tenant_id, Approval.project_id == project_id
     )
     if pending_only:
-        query = query.where(
-            Approval.status == ApprovalStatus.PENDING,
-            Approval.expires_at > func.clock_timestamp(),
-        )
+        query = query.where(*_awaiting_decision())
     if action_id is not None:
         query = query.where(Approval.action_id == action_id)
     if before is not None:

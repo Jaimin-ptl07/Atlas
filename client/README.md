@@ -1,12 +1,35 @@
 # Atlas console
 
-Next.js web console for engineers and operators. Still the unmodified starter app;
-the console is scheduled for week 7 of the
-[blueprint](../docs/product/ATLAS_PRODUCT_AND_ENGINEERING_BLUEPRINT.md) (section 28).
+The web console for people who approve and investigate actions: overview, actions with
+their history, and approvals. Resolving unknown outcomes arrives in week 8.
 
 ```bash
 npm install
-npm run dev      # http://localhost:3000
+npm run dev      # http://localhost:3000, needs the API on http://localhost:8000
 npm run lint
-npm run build
+npm run build && npm start
+```
+
+Create the first person with the commands in [server/README.md](../server/README.md).
+
+| Variable | Meaning |
+|---|---|
+| `ATLAS_API_URL` | Where this server reaches the API. Default `http://localhost:8000` |
+| `ATLAS_INSECURE_COOKIES` | `true` allows sign-in over plain HTTP on a host other than localhost. For trials only |
+
+## How it works
+
+- The browser talks only to this server. It keeps the session token in an HTTP-only cookie
+  and calls the API with it (`lib/api.ts`), so scripts in the page cannot read the token.
+- Pages are server components that read the API on every request. Nothing is cached.
+- Buttons are hidden from people whose role cannot use them, but only the API decides.
+- `lib/states.ts` holds the wording and signal of each state. An unknown outcome is never
+  shown as a failure, and never offers a retry.
+
+## Browser tests
+
+`e2e/` runs in Google Chrome against a real server and worker, after `npm run build`:
+
+```bash
+scripts/with-atlas.sh scripts/console-test.sh   # from the repository root
 ```

@@ -21,7 +21,7 @@ from app.modules.actions.domain.state_machine import (
     ensure_transition,
 )
 from app.modules.actions.models import Action
-from app.modules.actions.repository import get_actions
+from app.modules.actions.repository import count_actions, get_actions
 from app.modules.actions.schemas import ActionDetail
 from app.modules.actions.service import ActionNotFoundError, ActionService
 from app.modules.actions.transitions import lock_action, transition_action
@@ -40,6 +40,7 @@ __all__ = [
     "InvalidActionInputError",
     "authorize_claim",
     "compute_fingerprint",
+    "count_actions",
     "decide_approval",
     "ensure_transition",
     "get_actions",

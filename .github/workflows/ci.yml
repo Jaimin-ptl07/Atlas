@@ -48,7 +48,7 @@ jobs:
             exit 1
           fi
       - name: SDK and example against a running server and worker
-        run: scripts/contract-test.sh
+        run: scripts/with-atlas.sh scripts/contract-test.sh
 
   images:
     runs-on: ubuntu-latest
@@ -79,6 +79,11 @@ jobs:
           sleep 5
           docker stop atlas-worker
           docker logs atlas-worker 2>&1 | grep "Worker stopped"
+      - name: Console image serves the sign-in page
+        run: |
+          docker build -t atlas-console:ci client
+          docker run -d --name atlas-console --network host atlas-console:ci
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:3000/sign-in | grep -q "Sign in to Atlas"
       - if: failure()
         run: |
           docker compose logs --tail 100
@@ -112,6 +117,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: client/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
       - run: npm ci
+      - run: npm audit --omit dev --audit-level high
       - run: npm run lint
       - run: npm run build
+      - name: Console in a browser against a running server
+        working-directory: .
+        run: |
+          cp server/.env.example server/.env
+          docker compose up -d --wait postgres
+          (cd server && uv run --locked alembic upgrade head)
+          scripts/with-atlas.sh scripts/console-test.sh

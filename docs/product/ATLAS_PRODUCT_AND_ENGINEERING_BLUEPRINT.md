@@ -1116,7 +1116,7 @@ Verified on 26 December 2026, after the foundation restructure and week 1 backen
 - Development Compose runs the API, legacy worker, PostgreSQL, Redis, SeaweedFS, and a load generator. Production Compose runs only the API.
 - `/ready` returns 503 unless PostgreSQL answers a query within 2 seconds. It does not check migration state: the production image does not contain the migrations.
 - Shutdown disposes the database pool and closes the legacy Redis client. Production refuses to start without an explicit `ATLAS_DATABASE_URL`.
-- `client/` is an unmodified Next.js starter app. `packages/python-sdk` is an installable placeholder.
+- `client/` shows actions and decides approvals (week 7). `packages/python-sdk` registers and runs actions.
 - CI is `.github/workflows/ci.yml`. There is no authentication or tenant model.
 
 Current layout: `docs/architecture/repository-structure.md`. Confirm these facts before acting; they will go stale.

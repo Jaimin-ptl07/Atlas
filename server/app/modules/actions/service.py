@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -130,8 +130,9 @@ class ActionService:
         self,
         *,
         limit: int,
-        state: ActionState | None = None,
+        states: Collection[ActionState] = (),
         name: str | None = None,
+        search: str | None = None,
         before: tuple[datetime, uuid.UUID] | None = None,
     ) -> tuple[Sequence[Action], bool]:
         """Return one page, newest first, and whether more follow."""
@@ -139,8 +140,9 @@ class ActionService:
             self._session,
             self._principal,
             limit=limit + 1,
-            state=state,
+            states=states,
             name=name,
+            search=search,
             before=before,
         )
         return rows[:limit], len(rows) > limit

@@ -5,7 +5,7 @@ from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,20 +73,42 @@ async def get_actions(
     return {action.id: action for action in actions}
 
 
+async def count_actions(
+    session: AsyncSession, principal: Principal
+) -> Sequence[tuple[ActionState, int, datetime]]:
+    """For each state in use: how many actions, and the oldest last change."""
+    rows = await session.execute(
+        select(Action.state, func.count(), func.min(Action.updated_at))
+        .where(
+            Action.tenant_id == principal.tenant_id, Action.project_id == principal.project_id
+        )
+        .group_by(Action.state)
+    )
+    return [row._tuple() for row in rows]
+
+
 async def list_actions(
     session: AsyncSession,
     principal: Principal,
     *,
     limit: int,
-    state: ActionState | None,
+    states: Collection[ActionState],
     name: str | None,
+    search: str | None,
     before: tuple[datetime, uuid.UUID] | None,
 ) -> Sequence[Action]:
     query = _scoped(principal)
-    if state is not None:
-        query = query.where(Action.state == state)
+    if states:
+        query = query.where(Action.state.in_(states))
     if name is not None:
         query = query.where(Action.name == name)
+    if search is not None:
+        query = query.where(
+            or_(
+                Action.operation_key.startswith(search, autoescape=True),
+                Action.resource_id.startswith(search, autoescape=True),
+            )
+        )
     if before is not None:
         query = query.where(tuple_(Action.created_at, Action.id) < before)
     query = query.order_by(Action.created_at.desc(), Action.id.desc()).limit(limit)

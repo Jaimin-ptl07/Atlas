@@ -72,6 +72,17 @@ services:
       postgres:
         condition: service_healthy
 
+  # Web console on http://localhost:3000. Create a person first: server/README.md.
+  console:
+    build: ./client
+    restart: unless-stopped
+    environment:
+      ATLAS_API_URL: http://server:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - server
+
   # Load generator for database experiments — own container so it never
   # competes with the server for CPU. Run ad hoc:
   #   docker compose -f compose.yaml -f compose.dev.yaml run --rm loadgen \

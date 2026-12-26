@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  --ground: light-dark(#f3f6f5, #121a1e);
+  --panel: light-dark(#ffffff, #1a2429);
+  --ink: light-dark(#16242b, #e6eceb);
+  --quiet: light-dark(#52636b, #9aabb0);
+  --rule: light-dark(#d3dbd9, #2f3d43);
+  /* Signal colours. Unknown is violet because it is neither a stop nor a clear. */
+  --clear: light-dark(#17694a, #5dc08c);
+  --hold: light-dark(#8f5200, #e6a64f);
+  --stop: light-dark(#b02a1f, #f28b80);
+  --unknown: light-dark(#66399a, #c3a0ee);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-rule: var(--rule);
+  --color-clear: var(--clear);
+  --color-hold: var(--hold);
+  --color-stop: var(--stop);
+  --color-unknown: var(--unknown);
+  --font-sans: var(--font-overpass), system-ui, sans-serif;
+  --font-mono: var(--font-overpass-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+  }
+  h1 {
+    @apply text-3xl font-bold tracking-tight text-balance;
+  }
+  h2 {
+    @apply text-lg font-bold;
+  }
+  :focus-visible {
+    outline: 3px solid var(--unknown);
+    outline-offset: 2px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .panel {
+    @apply rounded-lg border border-rule bg-panel;
+  }
+  .button {
+    @apply inline-flex min-h-11 items-center justify-center rounded-md border border-ink px-4 font-semibold disabled:opacity-50;
+  }
+  .button-solid {
+    @apply bg-ink text-panel;
+  }
+  .button-stop {
+    @apply border-stop text-stop;
+  }
+  .field {
+    @apply min-h-11 w-full rounded-md border border-quiet bg-panel px-3 py-2;
+  }
+  .link {
+    @apply font-semibold underline decoration-rule decoration-2 underline-offset-4 hover:decoration-ink;
+  }
+  .data {
+    @apply font-mono text-sm break-all;
+  }
+
+  /* The line: one action's stops, and where it is held. */
+  .line {
+    @apply grid sm:auto-cols-fr sm:grid-flow-col;
+  }
+  .stop {
+    @apply relative pb-6 pl-9 last:pb-0 sm:pt-9 sm:pr-4 sm:pb-0 sm:pl-0;
+  }
+  .stop::before {
+    content: "";
+    @apply absolute top-3 bottom-[-0.75rem] left-[9px] w-1 bg-rule sm:top-[9px] sm:right-0 sm:bottom-auto sm:left-0 sm:h-1 sm:w-full;
+  }
+  .stop:last-child::before {
+    display: none;
+  }
+  .stop[data-signal="clear"]::before {
+    background: var(--clear);
+  }
+  .lamp {
+    @apply absolute top-0 left-0 size-[22px] rounded-full border-4 border-rule bg-panel;
+  }
+  .stop[data-signal="clear"] .lamp {
+    border-color: var(--clear);
+    background: var(--clear);
+  }
+  .stop[data-signal="hold"] .lamp {
+    border-color: var(--hold);
+  }
+  .stop[data-signal="stop"] .lamp {
+    border-color: var(--stop);
+    background: var(--stop);
+    @apply rounded-[3px];
+  }
+  .stop[data-signal="unknown"] .lamp {
+    border: 4px dotted var(--unknown);
+  }
 }
