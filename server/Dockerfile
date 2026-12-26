@@ -52,6 +52,9 @@ FROM base AS production
 
 COPY --from=builder /app/.venv /app/.venv
 
+# Migrations are a separate step: alembic upgrade head
+COPY alembic.ini ./
+COPY alembic ./alembic
 COPY app ./app
 
 ENV PATH="/app/.venv/bin:$PATH"

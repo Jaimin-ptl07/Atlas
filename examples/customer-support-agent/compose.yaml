@@ -1,0 +1,83 @@
+# Atlas, a pretend payment provider, and a support agent. See README.md.
+name: atlas-example
+
+x-atlas: &atlas
+  image: atlas-example-server
+  environment: &atlas-environment
+    ATLAS_DATABASE_URL: postgresql+psycopg_async://atlas:atlas@postgres:5432/atlas
+
+x-agent: &agent
+  image: atlas-example-agent
+  environment: &agent-environment
+    ATLAS_ENDPOINT: http://server:8000
+    ATLAS_API_KEY_FILE: /setup/api-key
+    PROVIDER_URL: http://provider:9000
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: atlas, POSTGRES_PASSWORD: atlas, POSTGRES_DB: atlas }
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U atlas -d atlas"]
+      interval: 1s
+      retries: 60
+
+  setup:
+    <<: *atlas
+    build: { context: ../../server, target: production }
+    command: ["sh", "/setup.sh"]
+    volumes:
+      - setup:/setup
+      - ./setup.sh:/setup.sh:ro
+      - ../policies:/policies:ro
+    depends_on: { postgres: { condition: service_healthy } }
+
+  server:
+    <<: *atlas
+    volumes: ["setup:/setup:ro"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/ready')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on: { setup: { condition: service_completed_successfully } }
+
+  worker:
+    <<: *atlas
+    command: ["python", "-m", "app.workers"]
+    environment:
+      <<: *atlas-environment
+      ATLAS_ATTEMPT_LEASE_SECONDS: 10
+    depends_on: { setup: { condition: service_completed_successfully } }
+
+  console:
+    build: ../../client
+    environment: { ATLAS_API_URL: "http://server:8000" }
+    ports: ["127.0.0.1:${CONSOLE_PORT:-3000}:3000"]
+    depends_on: { server: { condition: service_healthy } }
+
+  provider:
+    <<: *agent
+    build:
+      context: .
+      additional_contexts: { sdk: ../../packages/python-sdk }
+    command: ["provider"]
+
+  # Asks the provider about refunds whose outcome is unknown.
+  lookups:
+    <<: *agent
+    command: ["lookups"]
+    volumes: ["setup:/setup:ro"]
+    depends_on: { provider: { condition: service_started }, server: { condition: service_healthy } }
+
+  # docker compose run --rm agent ask --case 1042 "Refund 35.00 for INV-104"
+  agent:
+    <<: *agent
+    profiles: ["agent"]
+    volumes: ["setup:/setup:ro"]
+    depends_on: { provider: { condition: service_started }, server: { condition: service_healthy } }
+
+volumes:
+  database:
+  setup:

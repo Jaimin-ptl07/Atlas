@@ -49,6 +49,8 @@ jobs:
           fi
       - name: SDK and example against a running server and worker
         run: scripts/with-atlas.sh scripts/contract-test.sh
+      - name: Reference application scenarios
+        run: scripts/with-atlas.sh scripts/example-test.sh
 
   images:
     runs-on: ubuntu-latest
@@ -131,3 +133,27 @@ jobs:
           docker compose up -d --wait postgres
           (cd server && uv run --locked alembic upgrade head)
           scripts/with-atlas.sh scripts/console-test.sh
+
+  example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.yaml # the example's own
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Start everything from a clean checkout
+        working-directory: examples/customer-support-agent
+        run: docker compose up --build --detach --wait server console lookups worker
+      - run: npm ci
+        working-directory: client
+      - name: A refund from request to evidence, in a browser
+        working-directory: client
+        run: npx playwright test --config playwright.example.config.ts
+      - if: failure()
+        working-directory: examples/customer-support-agent
+        run: docker compose logs --tail 100

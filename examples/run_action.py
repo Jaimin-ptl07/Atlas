@@ -3,7 +3,7 @@
 # dependencies = ["atlas-sdk"]
 #
 # [tool.uv.sources]
-# atlas-sdk = { path = "../packages/python-sdk" }
+# atlas-sdk = { path = "../packages/python-sdk", editable = true }
 # ///
 """Send a pretend refund through Atlas. Set ATLAS_API_KEY, then run:
 

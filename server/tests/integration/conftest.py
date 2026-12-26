@@ -30,6 +30,24 @@ from app.shared.database.session import get_db
 TEST_DB = os.environ.get("ATLAS_TEST_DB", "atlas_test")
 
 
+# On small tables DELETE is far faster than TRUNCATE, which makes new files for every
+# table and index. The replica role skips foreign keys, so the order does not matter;
+# it lasts for this transaction only, and every table is emptied.
+CLEAN = """
+DO $$
+DECLARE name text;
+BEGIN
+    SET LOCAL session_replication_role = replica;
+    FOR name IN SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = 'public' LOOP
+        EXECUTE 'DELETE FROM ' || name;
+    END LOOP;
+    FOR name IN SELECT quote_ident(sequencename) FROM pg_sequences WHERE schemaname = 'public' LOOP
+        EXECUTE 'ALTER SEQUENCE ' || name || ' RESTART';
+    END LOOP;
+END $$
+"""
+
+
 def _to_sync_url(url: str) -> str:
     """Alembic/seed/admin tooling runs sync — same driver, sync adapter."""
     return url.replace("+psycopg_async", "+psycopg")
@@ -62,7 +80,7 @@ def test_database(admin_engine: Engine) -> str:
     """Create the isolated database and its schema once per session.
 
     CREATE/DROP DATABASE costs seconds; per-test isolation comes from the
-    TRUNCATE in db_session instead.
+    CLEAN in db_session instead.
     """
     with admin_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)"))
@@ -91,8 +109,8 @@ async def db_session(pg_engine: AsyncEngine) -> AsyncSession:
     factory = async_sessionmaker(bind=pg_engine, expire_on_commit=False)
     session = factory()
 
-    # Each test starts from a clean table (identifiers reset too).
-    await session.execute(text("TRUNCATE TABLE documents, jobs, tenants RESTART IDENTITY CASCADE"))
+    # Each test starts from clean tables (identifiers reset too).
+    await session.execute(text(CLEAN))
     await session.commit()
 
     yield session
