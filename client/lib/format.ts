@@ -36,6 +36,12 @@ const EVENTS: Record<string, string> = {
   "attempt.reported_late": "Outcome reported after the attempt expired",
   "attempt.lease_expired": "The agent stopped responding",
   "action.review_required": "Needs review",
+  "reconciliation.requested": "Asked for a lookup",
+  "reconciliation.lookup_started": "Lookup started",
+  "reconciliation.inconclusive": "Lookup settled nothing",
+  "reconciliation.exhausted": "Lookups gave up",
+  "reconciliation.review_started": "Review started",
+  "reconciliation.resolved": "Outcome settled",
 };
 
 export function eventTitle(event: ActionEvent): string {

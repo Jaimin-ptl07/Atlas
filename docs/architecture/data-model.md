@@ -19,7 +19,9 @@ erDiagram
     actions ||--o{ receipts : "is evidenced by"
     action_attempts |o--o{ receipts : reports
     actions ||--o{ reconciliation_requests : "is resolved by"
-    action_events ||--o{ outbox_events : announces
+    action_events ||--o{ outbox_events : "is announced by"
+    projects ||--o{ webhooks : notifies
+    webhooks ||--o{ outbox_events : receives
 ```
 
 | Table | Owner | State |
@@ -30,10 +32,8 @@ erDiagram
 | `action_attempts` | `modules/attempts` | Migrated |
 | `policies`, `policy_versions` | `modules/policies` | Migrated |
 | `approvals` | `modules/approvals` | Migrated |
-| `receipts`, `reconciliation_requests` | `modules/reconciliation` | Week 8 |
-| `outbox_events` | `modules/notifications` | Week 8 |
-
-Tables that are not migrated are a sketch. Settle their columns with their first use.
+| `receipts`, `reconciliation_requests` | `modules/reconciliation` | Migrated |
+| `webhooks`, `outbox_events` | `modules/notifications` | Migrated |
 
 ## What PostgreSQL enforces
 
@@ -44,9 +44,11 @@ Tables that are not migrated are a sketch. Settle their columns with their first
 | Only defined states | `ck_actions_state` |
 | Events of an action have one order | `uq_action_events_sequence` |
 | One open approval per action | `uq_approvals_open` |
+| One open reconciliation request per action | `uq_reconciliation_requests_open` |
+| One delivery per event and webhook | `uq_outbox_events_event` |
 | One policy per action name | `uq_policies_action_name` |
 | One active attempt per action | `uq_action_attempts_active` |
 | One attempt per claim request, one number per attempt | `uq_action_attempts_claim_request`, `uq_action_attempts_number` |
 
-Legal transitions, insert-only events, and immutable policy versions are enforced by the application, not the
+Legal transitions, insert-only events, and immutable policy versions and receipts are enforced by the application, not the
 database. `shared/auth` holds the ownership tables because every module needs them.

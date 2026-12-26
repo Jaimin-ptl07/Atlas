@@ -10,6 +10,7 @@ from app.modules.actions.domain.state_machine import ActionState, ensure_transit
 from app.modules.actions.models import Action
 from app.modules.approvals import supersede_open_approval
 from app.modules.audit import append_event
+from app.modules.reconciliation import RequestStatus, close_request, open_request
 
 
 async def lock_action(
@@ -57,6 +58,18 @@ async def transition_action(
     if target in (ActionState.DENIED, ActionState.MANUAL_REVIEW):
         # Nobody may approve, or use an approval of, an action that was stopped.
         await supersede_open_approval(session, action.id)
+    if previous == ActionState.EXECUTING and target == ActionState.OUTCOME_UNKNOWN:
+        await open_request(
+            session,
+            tenant_id=action.tenant_id,
+            project_id=action.project_id,
+            action_id=action.id,
+        )
+    elif previous == ActionState.RECONCILING and target != ActionState.OUTCOME_UNKNOWN:
+        review = target == ActionState.MANUAL_REVIEW
+        await close_request(
+            session, action.id, RequestStatus.EXHAUSTED if review else RequestStatus.RESOLVED
+        )
     await append_event(
         session,
         tenant_id=action.tenant_id,

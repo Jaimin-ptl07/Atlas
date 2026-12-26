@@ -3,7 +3,8 @@
 The contract for action states, attempts, and outcomes. Transitions are implemented in
 `server/app/modules/actions/domain/state_machine.py`; claims, leases, and outcome
 reports in `server/app/modules/attempts/`. Policy rules and approvals are in
-[policies](policies.md). Terms are defined in [CONTEXT.md](../../CONTEXT.md).
+[policies](policies.md), and settling unknown outcomes in
+[reconciliation](reconciliation.md). Terms are defined in [CONTEXT.md](../../CONTEXT.md).
 
 ## States and transitions
 
@@ -55,10 +56,10 @@ stateDiagram-v2
 | `EXECUTING` | `NOT_APPLIED` | Current attempt | Known not applied; a retry makes sense |
 | `EXECUTING` | `FAILED` | Current attempt | Known not applied; a retry cannot succeed |
 | `EXECUTING` | `OUTCOME_UNKNOWN` | Current attempt or Atlas worker | Ambiguous result, or the lease expired |
-| `OUTCOME_UNKNOWN` | `RECONCILING` | Atlas worker or operator | A lookup starts or new evidence arrived |
-| `RECONCILING` | `SUCCEEDED`, `NOT_APPLIED` | Atlas worker | Authoritative evidence |
-| `RECONCILING` | `OUTCOME_UNKNOWN` | Atlas worker | Inconclusive; lookups remain |
-| `RECONCILING` | `MANUAL_REVIEW` | Atlas worker | Lookups exhausted or not possible |
+| `OUTCOME_UNKNOWN` | `RECONCILING` | Application, or operator | A lookup starts or new evidence arrived |
+| `RECONCILING` | `SUCCEEDED`, `NOT_APPLIED` | Atlas, or operator | Authoritative evidence |
+| `RECONCILING` | `OUTCOME_UNKNOWN` | Atlas | Inconclusive; lookups remain |
+| `RECONCILING` | `MANUAL_REVIEW` | Atlas | Lookups exhausted, or the evidence contradicts itself |
 | `MANUAL_REVIEW` | `SUCCEEDED`, `NOT_APPLIED` | Operator | Reason and evidence recorded |
 | `NOT_APPLIED` | `AUTHORIZED`, `AWAITING_APPROVAL`, `DENIED` | Atlas | Fresh policy decision |
 | `NOT_APPLIED`, `AWAITING_APPROVAL`, `AUTHORIZED` | `MANUAL_REVIEW` | Atlas | Evidence that an earlier attempt was applied |
@@ -111,7 +112,8 @@ When in doubt, report `unknown`.
   attempt is current and the lease has not expired.
 - **Lease expiry.** The Atlas worker moves the action to `OUTCOME_UNKNOWN`. An attempt
   that reports before the worker runs is still current, so its report counts.
-- **Stale attempt.** Its report is stored as evidence and never changes state directly.
+- **Expired attempt.** Its report settles the action only while the outcome is still unknown
+  and no later attempt exists. Otherwise it is stored as evidence.
 - **Provider idempotency key.** Derived from `action_id`, so it is the same for every
   attempt.
 
@@ -140,10 +142,10 @@ Evidence that an earlier attempt was applied can arrive after the action reached
 | Approval expires before a claim | Claim refused; action returns to `AWAITING_APPROVAL` |
 | Policy tightens after approval | Claim refused; action moves to `AWAITING_APPROVAL` or `DENIED` |
 | Atlas unreachable before a claim | The handler does not run |
-| Atlas unreachable while the handler runs | Lease expires: `OUTCOME_UNKNOWN`; the later report is evidence |
+| Atlas unreachable while the handler runs | Lease expires: `OUTCOME_UNKNOWN`; the later report settles it |
 | Process crashes before calling the provider | `OUTCOME_UNKNOWN`; Atlas cannot tell it apart from the next row |
 | Process crashes after the provider commits | `OUTCOME_UNKNOWN`, then `SUCCEEDED` once evidence arrives |
 | Provider commits, then times out | `OUTCOME_UNKNOWN`; no retry before reconciliation |
 | Outcome response lost | Repeating the same report is accepted without a second receipt |
-| Reconciliation worker crashes | Its lease expires: `RECONCILING` returns to `OUTCOME_UNKNOWN` |
+| The process running a lookup crashes | Its lease expires: `RECONCILING` returns to `OUTCOME_UNKNOWN` |
 | Late evidence contradicts `NOT_APPLIED` | Claims blocked, `MANUAL_REVIEW`; see [late evidence](#late-evidence) |

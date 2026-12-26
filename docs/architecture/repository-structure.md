@@ -13,17 +13,18 @@ Where code lives today. The target shape is in blueprint section 7.3.
 | `server/app/modules/policies/` | Rule evaluation, policy versions, endpoints | Working |
 | `server/app/modules/approvals/` | Approval records and endpoints; decisions are in `actions/authorization.py` | Working |
 | `server/app/modules/audit/` | `action_events` table, append and list | Working |
-| `server/app/modules/` (others) | `reconciliation`, `notifications` | Empty packages |
+| `server/app/modules/reconciliation/` | Receipts, lookups, manual resolution, endpoints | Working |
+| `server/app/modules/notifications/` | Webhooks, outbox, and delivery | Working |
 | `server/app/shared/config`, `database` | Settings, engines, sessions | Working |
 | `server/app/shared/auth/` | Ownership tables, API keys, and the `Principal` that scopes every query | Working |
 | `server/app/shared/errors` | `/api/v1` error envelope | Working |
 | `server/app/shared/observability` | Request IDs | Working |
 | `server/app/shared/security`, `clock` | Cross-cutting code | Empty packages |
-| `server/app/workers/` | `python -m app.workers`: expires leases | Working |
+| `server/app/workers/` | `python -m app.workers`: expires leases and lookups, and sends webhooks | Working |
 | `server/app/legacy/documents/` | Frozen M4 pipeline | Working, frozen |
 | `server/app/experiments/`, `server/experiments/` | Pool metrics, load tests, MVCC lab | Working, uses legacy tables |
 | `packages/python-sdk/` | `atlas-sdk`, imported as `atlas`: registration, reads, running actions, typed errors | Working |
-| `client/` | Next.js console: overview, actions, approvals | Working |
+| `client/` | Next.js console: overview, actions, approvals, exceptions | Working |
 | `.github/workflows/ci.yml` | Lint, tests, builds, and image smoke tests | Working |
 | `examples/` | `run_action.py` and a sample policy; reference application later | Working |
 | `scripts/` | `with-atlas.sh` starts a real server and worker; `contract-test.sh` and `console-test.sh` test the SDK and the console against them, also in CI | Working |

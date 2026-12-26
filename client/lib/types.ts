@@ -109,3 +109,37 @@ export interface Approval {
   decision_reason: string | null;
   action: ActionDetail;
 }
+
+export interface Lookup {
+  status: "PENDING" | "RUNNING" | "RESOLVED" | "EXHAUSTED";
+  unknown_since: string;
+  lookups: number;
+  next_lookup_at: string | null;
+  overdue: boolean;
+  last_result: "found" | "not_found" | "failed" | null;
+  last_reason: string | null;
+}
+
+export interface UnsettledAction {
+  action: ActionSummary;
+  lookup: Lookup | null;
+}
+
+export interface Receipt {
+  id: string;
+  source: "report" | "lookup" | "operator";
+  effect: "applied" | "not_applied";
+  provider_reference: string | null;
+  detail: string | null;
+  recorded_by: string | null;
+  created_at: string;
+}
+
+export interface Delivery {
+  id: string;
+  action_id: string;
+  event_type: string;
+  tries: number;
+  last_error: string | null;
+  created_at: string;
+}

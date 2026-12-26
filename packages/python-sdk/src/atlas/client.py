@@ -5,14 +5,15 @@ import json
 import random
 import re
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from types import TracebackType
-from typing import Any, Self, TypeVar
+from typing import Any, NoReturn, Self, TypeVar
 
 import httpx
 
 from atlas import errors, models
 from atlas.execution import ActionExecution
+from atlas.reconciliation import ProviderLookup, look_up_next
 
 T = TypeVar("T")
 
@@ -129,6 +130,29 @@ class Atlas:
                 "sensitive_fields": sensitive_fields,
             },
         )
+
+    async def look_up_next(self, lookups: Mapping[str, ProviderLookup]) -> bool:
+        """Settle one action whose outcome is unknown, if a lookup is due.
+
+        `lookups` maps action names to how their operations are found. Returns
+        whether there was one, so that a scheduled job can call this until False.
+        """
+        return await look_up_next(self, lookups)
+
+    async def run_lookups(
+        self, lookups: Mapping[str, ProviderLookup], *, poll_seconds: float = 5.0
+    ) -> NoReturn:
+        """Keep settling unknown outcomes until cancelled. Run it as a background task.
+
+        Several processes can run this together: each lookup goes to one of them.
+        """
+        while True:
+            try:
+                if await self.look_up_next(lookups):
+                    continue
+            except errors.AtlasUnavailableError:
+                pass  # Atlas gives the lookup out again after its lease
+            await asyncio.sleep(poll_seconds)
 
     async def get_action(self, action_id: uuid.UUID | str) -> models.Action:
         return await self._call("GET", f"/actions/{_uuid(action_id)}", models.parse_action)

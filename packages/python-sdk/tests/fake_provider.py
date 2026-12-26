@@ -1,9 +1,14 @@
 """A payment provider with the failures that make outcomes ambiguous."""
 
+from datetime import timedelta
+
 import httpx
 
 
 class FakeProvider:
+    # It shows a refund at once.
+    absence_proven_after = timedelta(0)
+
     def __init__(self):
         self.refunds = {}
         self.failure = None  # or "reject", "timeout_before", "timeout_after"
@@ -17,6 +22,10 @@ class FakeProvider:
             )
         response.raise_for_status()
         return response.json()["id"]
+
+    async def find(self, action, idempotency_key):
+        """The provider's own search, for atlas.ProviderLookup."""
+        return self.refunds.get(idempotency_key)
 
     def _handle(self, request):
         if self.failure == "reject":

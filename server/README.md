@@ -30,7 +30,7 @@ uv run uvicorn app.main:app --reload
 On Windows add `--loop asyncio:SelectorEventLoop`. psycopg cannot use the default
 Windows event loop, so without it every database request fails and `/ready` returns 503.
 
-The control plane worker marks actions whose agent died as `OUTCOME_UNKNOWN`. Compose
+The control plane worker marks actions whose agent died as `OUTCOME_UNKNOWN` and sends webhooks. Compose
 starts it; outside Docker, run it next to the API:
 
 ```bash
@@ -58,6 +58,10 @@ uv run python -m app.admin set-role <project id> <user id> operator
 ```
 
 `create-user` prints the user ID and a generated password, once.
+
+To send every action event to a URL of yours, run
+`uv run python -m app.admin create-webhook <project id> <url>`. It prints the webhook ID and
+the signing secret, once. See `../docs/architecture/reconciliation.md`.
 
 The key is shown once. To rotate it, create a new key, then run
 `uv run python -m app.admin revoke-key <key id>`; the key ID is the part between

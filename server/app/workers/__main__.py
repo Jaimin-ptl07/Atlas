@@ -2,11 +2,25 @@ import asyncio
 import logging
 import signal
 import sys
+from functools import partial
 
 import app.model_registry  # noqa: F401 - relationships between every table
+from app.modules.attempts import expire_leases
+from app.modules.notifications.delivery import deliver_events
+from app.modules.reconciliation.service import expire_lookups
 from app.shared.config import get_settings
 from app.shared.database.session import dispose_async_engine, get_async_session_factory
-from app.workers.loop import run_worker
+from app.workers.loop import Job, run_worker
+
+
+def jobs() -> list[Job]:
+    settings, sessions = get_settings(), get_async_session_factory()
+    sweep = settings.lease_sweep_seconds
+    return [
+        Job("Expired leases", partial(expire_leases, sessions), sweep),
+        Job("Expired lookups", partial(expire_lookups, sessions, settings.max_lookups), sweep),
+        Job("Sent events", partial(deliver_events, sessions), settings.outbox_poll_seconds),
+    ]
 
 
 async def main() -> None:
@@ -16,9 +30,7 @@ async def main() -> None:
         # Unlike loop.add_signal_handler, this also works on Windows.
         signal.signal(received, lambda *_: loop.call_soon_threadsafe(stop.set))
     try:
-        await run_worker(
-            get_async_session_factory(), stop, interval=get_settings().lease_sweep_seconds
-        )
+        await run_worker(jobs(), stop)
     finally:
         await dispose_async_engine()
 

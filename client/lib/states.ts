@@ -1,4 +1,4 @@
-import type { ActionState } from "./types";
+import type { ActionState, Overview } from "./types";
 
 export type Signal = "clear" | "hold" | "stop" | "unknown" | "ahead";
 
@@ -80,3 +80,11 @@ export const STATE_GROUPS: { title: string; states: ActionState[] }[] = [
   { title: "In progress", states: ["REQUESTED", "AUTHORIZED", "EXECUTING", "NOT_APPLIED"] },
   { title: "Finished", states: ["SUCCEEDED", "FAILED", "DENIED", "REJECTED"] },
 ];
+
+export const UNSETTLED: ActionState[] = ["OUTCOME_UNKNOWN", "RECONCILING", "MANUAL_REVIEW"];
+
+export function unsettled(overview: Overview): number {
+  return overview.states
+    .filter((item) => UNSETTLED.includes(item.state))
+    .reduce((sum, item) => sum + item.count, 0);
+}

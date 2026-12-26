@@ -42,6 +42,28 @@ A background task extends the lease while the body runs. Blocking code stops it,
 blocking calls in a thread. If something slow comes before the provider call, check
 `attempt.lease_is_valid` first.
 
+## Settling unknown outcomes
+
+Tell Atlas how to find an operation at your provider, and run lookups in a background task:
+
+```python
+class RefundLookup:
+    # From the provider's documentation. None if a missing refund proves nothing.
+    absence_proven_after = timedelta(minutes=5)
+
+    async def find(self, action, idempotency_key):
+        refund = await provider.find_refund(idempotency_key=idempotency_key)
+        return refund.id if refund else None
+
+await atlas.run_lookups({"payments.refund": RefundLookup()})
+```
+
+Read [how to choose `absence_proven_after`](../../docs/architecture/reconciliation.md#choosing-absence_proven_after)
+first: a wrong value can repeat an effect. In a scheduled job, call
+`atlas.look_up_next(...)` until it returns `False`.
+
+`verify_webhook(body, signature, secret=...)` checks that a webhook request came from Atlas.
+
 A runnable example is in [`examples/run_action.py`](../../examples/run_action.py).
 
 ## Behaviour
@@ -68,6 +90,7 @@ All derive from `AtlasError`.
 | `InvalidRequestError` | Can never succeed as written; see `code` and `details` |
 | `OperationKeyConflictError` | The key belongs to an action with different content |
 | `ActionNotRunnableError` | The action must not run now. Subclasses give the reason |
+| `InvalidSignatureError` | A webhook request did not come from Atlas, or is an old copy |
 | `OutcomeNotReportedError` | The body ended without a mark. Recorded as unknown |
 | `OutcomeNotRecordedError` | The body ran, but the result is not final in Atlas. Do not repeat the operation |
 

@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import app.model_registry  # noqa: F401 - register every table
+from app.modules.notifications import Webhook
 from app.modules.policies.evaluator import Rules
 from app.modules.policies.models import Policy, PolicyVersion
 from app.shared.auth.credentials import generate_api_key
@@ -147,6 +148,33 @@ def set_policy(
     return f"{action_name} version {policy.current_version}"
 
 
+def create_webhook(session: Session, project_id: uuid.UUID, url: str) -> str:
+    """Return the webhook ID and its signing secret, which is not shown again."""
+    project = _project(session, project_id)
+    secret = f"whsec_{secrets.token_urlsafe(32)}"
+    webhook = Webhook(
+        tenant_id=project.tenant_id, project_id=project.id, url=url, signing_secret=secret
+    )
+    session.add(webhook)
+    session.flush()
+    return f"{webhook.id} {secret}"
+
+
+def disable_webhook(session: Session, webhook_id: uuid.UUID) -> str:
+    webhook = session.get(Webhook, webhook_id)
+    if webhook is None:
+        raise SystemExit("No such webhook.")
+    webhook.disabled_at = webhook.disabled_at or func.now()
+    session.flush()
+    return f"Disabled {webhook_id}"
+
+
+def _url(value: str) -> str:
+    if not value.startswith(("http://", "https://")) or len(value) > 2000:
+        raise argparse.ArgumentTypeError("must start with http:// or https://")
+    return value
+
+
 def _rules_file(path: str) -> list[dict]:
     try:
         rules = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -191,6 +219,14 @@ def main(argv: list[str] | None = None) -> None:
     policy.add_argument("action_name", type=_name)
     policy.add_argument("rules", type=_rules_file, help="a JSON file with a list of rules")
     policy.set_defaults(function=set_policy)
+
+    webhook = commands.add_parser("create-webhook")
+    webhook.add_argument("project_id", type=uuid.UUID)
+    webhook.add_argument("url", type=_url)
+    webhook.set_defaults(function=create_webhook)
+    disable = commands.add_parser("disable-webhook")
+    disable.add_argument("webhook_id", type=uuid.UUID)
+    disable.set_defaults(function=disable_webhook)
 
     arguments = vars(parser.parse_args(argv))
     function = arguments.pop("function")
