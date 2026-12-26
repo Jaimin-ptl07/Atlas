@@ -1,4 +1,4 @@
-"""Atlas Python SDK: register an agent's actions and read their state."""
+"""Atlas Python SDK: run an agent's actions once, and know what happened."""
 
 from importlib.metadata import version
 
@@ -17,10 +17,14 @@ from atlas.errors import (
     AtlasUnavailableError,
     AuthenticationError,
     InvalidRequestError,
+    LeaseLostError,
     NotFoundError,
     OperationKeyConflictError,
+    OutcomeNotRecordedError,
+    OutcomeNotReportedError,
     OutcomeUnresolvedError,
 )
+from atlas.execution import Attempt
 from atlas.models import Action, ActionEvent, ActionPage, ActionState, Agent, Resource
 
 __version__ = version("atlas-sdk")
@@ -43,10 +47,14 @@ __all__ = [
     "AtlasAPIError",
     "AtlasError",
     "AtlasUnavailableError",
+    "Attempt",
     "AuthenticationError",
     "InvalidRequestError",
+    "LeaseLostError",
     "NotFoundError",
     "OperationKeyConflictError",
+    "OutcomeNotRecordedError",
+    "OutcomeNotReportedError",
     "OutcomeUnresolvedError",
     "Resource",
 ]

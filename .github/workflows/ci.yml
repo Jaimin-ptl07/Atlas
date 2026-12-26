@@ -50,7 +50,10 @@ jobs:
       - name: SDK and example against a running server
         run: |
           cd server
-          uv run uvicorn app.main:app --port 18080 > /tmp/server.log 2>&1 &
+          # The app plus a test-only route that authorizes actions, and short leases.
+          export ATLAS_ATTEMPT_LEASE_SECONDS=3 ATLAS_LEASE_SWEEP_SECONDS=0.5
+          uv run uvicorn tests.support.authorizing_app:app --port 18080 > /tmp/server.log 2>&1 &
+          uv run python -m app.workers > /tmp/worker.log 2>&1 &
           curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://localhost:18080/ready
           tenant=$(uv run python -m app.admin create-tenant ci)
           project=$(uv run python -m app.admin create-project "$tenant" sdk)
@@ -66,7 +69,7 @@ jobs:
           cd ../..
           ATLAS_ENDPOINT=http://localhost:18080 ATLAS_API_KEY=$key uv run examples/register_action.py
       - if: failure()
-        run: cat /tmp/server.log || true
+        run: cat /tmp/server.log /tmp/worker.log || true
 
   images:
     runs-on: ubuntu-latest
@@ -88,6 +91,15 @@ jobs:
             -e ATLAS_DATABASE_URL=postgresql+psycopg_async://atlas:atlas@localhost:5432/atlas \
             atlas-server:ci
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://localhost:8000/ready
+      - name: Worker starts and stops cleanly in the production image
+        run: |
+          docker run -d --name atlas-worker --network host \
+            -e ATLAS_ENVIRONMENT=production \
+            -e ATLAS_DATABASE_URL=postgresql+psycopg_async://atlas:atlas@localhost:5432/atlas \
+            atlas-server:ci python -m app.workers
+          sleep 5
+          docker stop atlas-worker
+          docker logs atlas-worker 2>&1 | grep "Worker stopped"
       - if: failure()
         run: |
           docker compose logs --tail 100

@@ -14,3 +14,18 @@ services:
       ATLAS_DATABASE_URL: ${ATLAS_DATABASE_URL:?set ATLAS_DATABASE_URL for production}
 
     restart: unless-stopped
+
+  # Required: without it, an action whose agent died stays EXECUTING.
+  control-worker:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      target: production
+
+    command: ["python", "-m", "app.workers"]
+
+    environment:
+      ATLAS_ENVIRONMENT: production
+      ATLAS_DATABASE_URL: ${ATLAS_DATABASE_URL:?set ATLAS_DATABASE_URL for production}
+
+    restart: unless-stopped

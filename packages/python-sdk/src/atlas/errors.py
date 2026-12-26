@@ -98,3 +98,29 @@ class ActionFailedError(ActionNotRunnableError):
 
 class OutcomeUnresolvedError(ActionNotRunnableError):
     """The effect may have happened. Never retry before Atlas resolves it."""
+
+
+class LeaseLostError(ActionNotRunnableError):
+    """The claim ran out before the action started. It was not performed."""
+
+
+class OutcomeNotReportedError(AtlasError):
+    """The `async with` body ended without a mark_ call, so Atlas recorded "unknown"."""
+
+    def __init__(self, action: Action) -> None:
+        super().__init__(
+            f"Action {action.id} ended without an outcome. Call attempt.mark_applied, "
+            "mark_not_applied, or mark_unknown."
+        )
+        self.action = action
+
+
+class OutcomeNotRecordedError(AtlasError):
+    """The action was performed, but Atlas did not take the outcome as final.
+
+    Never perform it again on your own. Atlas treats the outcome as unknown.
+    """
+
+    def __init__(self, action: Action, reason: str) -> None:
+        super().__init__(f"The outcome of action {action.id} is not final in Atlas: {reason}")
+        self.action = action

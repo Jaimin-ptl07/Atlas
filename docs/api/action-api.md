@@ -1,6 +1,6 @@
 # Action API (draft)
 
-Registration and reads work. Claims, heartbeats, and outcomes come in week 5. The contract freezes with the first SDK release.
+Everything here works. The contract freezes with the first SDK release.
 
 Send `Authorization: Bearer <API key>`. The key decides the tenant and project; requests
 never name them. Create keys with `python -m app.admin` ([server README](../../server/README.md)).
@@ -21,7 +21,8 @@ returns it, or a new one, and records it on the action's first event.
 | 404 | `NOT_FOUND` | Unknown, or belongs to another tenant or project |
 | 409 | `OPERATION_KEY_CONFLICT` | Key reused with a different fingerprint |
 | 409 | `ACTION_NOT_CLAIMABLE` | Claim refused; `details.state` says why |
-| 409 | `LEASE_EXPIRED` | Heartbeat from an expired or superseded attempt |
+| 409 | `LEASE_EXPIRED` | Heartbeat or repeated claim after the lease ended |
+| 409 | `FENCING_TOKEN_MISMATCH` | The token does not belong to this attempt |
 | 409 | `OUTCOME_CONFLICT` | This attempt already reported a different outcome |
 | 400, 422 | `INVALID_REQUEST` | Unreadable JSON, or fails the schema; unknown fields are rejected |
 | 422 | `INVALID_ACTION_INPUT` | No [canonical form](../architecture/input-fingerprint.md), a NUL character, or a `sensitive_fields` entry that matches nothing |
@@ -84,12 +85,43 @@ Lists return `{"items": [...]}`.
 
 ## Claim, heartbeat, and report
 
-- `POST /api/v1/actions/{action_id}/claims` with `claim_request_id`. `201` returns
-  `attempt_id`, `fencing_token`, `lease_expires_at`, and `idempotency_key`. Repeating
-  the same `claim_request_id` returns `200` with the same attempt.
-- `POST .../attempts/{attempt_id}/heartbeat` with `fencing_token`. `200` returns the new
-  `lease_expires_at`.
-- `POST .../attempts/{attempt_id}/outcomes` with `fencing_token` and an outcome of
-  `applied` (receipt required), `not_applied` (with `retriable` and `reason`), or
-  `unknown` (with `reason`). `200` when it decides the state, also on an identical
-  repeat. `202` when the attempt is stale and the report is kept as evidence only.
+`POST /api/v1/actions/{action_id}/claims` with a new UUID for each claim:
+
+```json
+{"claim_request_id": "0b9c..."}
+```
+
+`201` for a new attempt. Repeating the same `claim_request_id` returns `200` with the same
+attempt while its lease lasts, then `LEASE_EXPIRED`. Never share an ID between callers:
+both would be told to run.
+
+```json
+{
+  "attempt_id": "77aa...",
+  "fencing_token": 1,
+  "lease_expires_at": "2027-01-25T09:01:00Z",
+  "lease_seconds": 60.0,
+  "idempotency_key": "atlas-6f0c..."
+}
+```
+
+Count `lease_seconds` from before the request was sent; do not compare
+`lease_expires_at` with a local clock. Send `idempotency_key` to the provider.
+
+`POST .../attempts/{attempt_id}/heartbeat` with `{"fencing_token": 1}` returns the new
+`lease_expires_at` and `lease_seconds`.
+
+`POST .../attempts/{attempt_id}/outcomes` with one of:
+
+```json
+{"fencing_token": 1, "outcome": "applied", "receipt": {"provider_reference": "re_1"}}
+{"fencing_token": 1, "outcome": "not_applied", "retriable": false, "reason": "declined"}
+{"fencing_token": 1, "outcome": "unknown", "reason": "ReadTimeout"}
+```
+
+Both return the action's `state` and `version`:
+
+- `200`: the report decided the state. An identical repeat gets the same answer.
+- `202`: the lease had expired, so the report is only kept as evidence.
+
+`GET /api/v1/actions/{action_id}/attempts` lists attempts by number.

@@ -1,5 +1,1 @@
-"""Background worker processes for the Atlas control plane.
-
-Not implemented yet. The only running worker is the legacy document one
-(``python -m app.legacy.documents.worker``).
-"""
+"""Background worker of the Atlas control plane: ``python -m app.workers``."""

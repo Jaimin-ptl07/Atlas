@@ -6,8 +6,8 @@ services:
       target: development
 
     # Process-level parallelism: 4 workers = 4 processes, 4 event loops,
-    # 4 connection pools. Pool budget with the M4 worker service:
-    # 4 x (19+5) = 96 (API) + 4 (worker) = 100 = Postgres max_connections.
+    # 4 connection pools. Postgres allows 100 connections:
+    # 4 x (18+5) = 92 (API) + 4 (legacy worker) + 2 (control worker) = 98.
     # NOTE: --workers is incompatible with --reload — code changes now
     # need a recreate (also removes the file-watcher as a CPU confounder).
     command:
@@ -22,8 +22,8 @@ services:
       ATLAS_DATABASE_URL: postgresql+psycopg_async://atlas:atlas@postgres:5432/atlas
       ATLAS_REDIS_URL: redis://redis:6379/0
       ATLAS_S3_ENDPOINT: http://seaweedfs:8333
-      # Pool budget: 4 uvicorn workers x (19+5) = 96, worker 4 -> 100 = max_connections
-      ATLAS_POOL_SIZE: 19
+      ATLAS_POOL_SIZE: 18
+      ATLAS_MAX_OVERFLOW: 5
 
     ports:
       - "8000:8000"
@@ -51,6 +51,26 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # Expires attempt leases. Without it, an action whose agent died stays EXECUTING.
+  control-worker:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      target: development
+    command: ["python", "-m", "app.workers"]
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    environment:
+      ATLAS_DATABASE_URL: postgresql+psycopg_async://atlas:atlas@postgres:5432/atlas
+      ATLAS_POOL_SIZE: 2
+      ATLAS_MAX_OVERFLOW: 0
+    volumes:
+      - ./server/app:/app/app
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # Load generator for database experiments — own container so it never
   # competes with the server for CPU. Run ad hoc:
@@ -88,7 +108,7 @@ services:
       ATLAS_DATABASE_URL: postgresql+psycopg_async://atlas:atlas@postgres:5432/atlas
       ATLAS_REDIS_URL: redis://redis:6379/0
       ATLAS_S3_ENDPOINT: http://seaweedfs:8333
-      # Worker budget: 4 conns of the 100-connection ceiling (API takes 96).
+      # 4 of the 100 connections; see the budget on the server service.
       ATLAS_POOL_SIZE: 4
       ATLAS_MAX_OVERFLOW: 0
     volumes:
