@@ -26,10 +26,10 @@ unless they say otherwise.
 
 ## Not accepted yet
 
-- **The FDI pilot is built, but nobody uses it yet.** In
+- **The FDI pilot is merged, but nobody uses it yet.** In
   [FDI's pull request 172](https://github.com/Jaimin-ptl07/FinancialDocumentIntelligence/pull/172),
   a correction of an extracted value runs as `financial_field.update`. On 27 December 2026 its
   scenarios passed against a real Atlas server and worker on a developer's machine: approval,
-  refusal, a lost outcome, and FDI killed between its commit and its report. The pull request is
-  not merged, and no analyst has worked with it.
+  refusal, a lost outcome, and FDI killed between its commit and its report. It is off by
+  default, and no analyst has worked with it.
 - **Someone else following the quickstart.** So far only its author has.
