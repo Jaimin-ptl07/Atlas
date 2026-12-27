@@ -42,3 +42,7 @@ The [page of one action](docs/images/action.png) shows who asked, who approved, 
 Requires Docker, [uv](https://docs.astral.sh/uv/), and Node.js. See
 [server/README.md](server/README.md) for backend setup and tests, and
 [client/README.md](client/README.md) for the console.
+
+## License
+
+[Apache License 2.0](LICENSE)
