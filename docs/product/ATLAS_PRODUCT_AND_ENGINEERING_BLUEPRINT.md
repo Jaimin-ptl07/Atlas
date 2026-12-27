@@ -1547,7 +1547,7 @@ Analyst-approved correction of an extracted financial field.
 
 ### Status, 27 December 2026
 
-`examples/financial-correction/` implements this flow in Atlas's repository. It differs in one way: instead of a second outbox, the SDK's lookup reads `processed_actions`. The same transaction protects both, and there is one mechanism less to run. FDI itself is unchanged so far. See [MVP acceptance](mvp-acceptance.md).
+`examples/financial-correction/` implements this flow in Atlas's repository. It differs in one way: instead of a second outbox, the SDK's lookup reads `processed_actions`. The same transaction protects both, and there is one mechanism less to run. FDI's own integration follows the same pattern and waits in its pull request 172. Its outbox relay runs the approved corrections and the lookups. See [MVP acceptance](mvp-acceptance.md).
 
 ### Required failure test
 
